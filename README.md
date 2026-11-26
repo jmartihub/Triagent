@@ -1,18 +1,19 @@
-# Triagent — Agente inteligente de triaje y priorización de tickets (Tooli / GLPI)
+# Triagent: agente inteligente de triaje y priorización de tickets (Tooli / GLPI)
 
 **Proyecto final del curso de Inteligencia Artificial** · Autores: Juan Martínez y Santiago Payares
 
 Triagent es un agente **híbrido neuro-simbólico** que recibe las solicitudes que los estudiantes envían a la mesa de ayuda universitaria (formularios de Tooli, tickets de GLPI) y, para cada una:
 
-1. **Asigna una urgencia** (Baja, Media, Alta o Crítica) combinando un clasificador de ML con reglas lógicas explicables.
-2. **Corrige el formulario** cuando el estudiante eligió una categoría equivocada.
-3. **Enruta** el ticket al grupo resolutor y al técnico adecuados según una ontología del dominio.
-4. **Detecta duplicados e incidentes masivos** (caídas del campus) mediante clustering no supervisado.
-5. **Estima el tiempo de resolución** y el riesgo de incumplir el SLA.
-6. **Redacta una respuesta preliminar** para el estudiante y la registra en GLPI.
-7. **Aprende de las correcciones** que hacen los técnicos desde el dashboard (human-in-the-loop).
+1. **Lee cinco factores del texto** (tipo, alcance, bloqueo, plazo y alternativa) con un clasificador por factor que devuelve probabilidades.
+2. **Decide la urgencia** (Baja, Media, Alta o Crítica) con inferencia probabilística sobre los 72 escenarios posibles de factores y una decisión de costo mínimo, y **la demuestra** con reglas de lógica de primer orden.
+3. **Corrige el formulario** cuando el estudiante eligió una categoría equivocada y **enruta por el contenido**, no solo por la opción que marcó.
+4. **Asigna un especialista real en GLPI** según la plataforma, el nivel (Alta y Crítica van a nivel 2) y la carga de tickets abiertos de cada técnico.
+5. **Detecta duplicados e incidentes masivos** con clustering no supervisado, los vincula y crea un *problema* en GLPI.
+6. **Estima el tiempo de resolución** y el riesgo de incumplir el SLA.
+7. **Escribe todo en GLPI**: urgencia, impacto, tipo, categoría, técnico y grupo, fecha límite, respuesta pública al estudiante y una nota privada con la justificación para el técnico.
+8. **Aprende de las correcciones** que hacen los técnicos desde el panel (human-in-the-loop).
 
-> **Aviso:** los modelos se entrenan con datos sintéticos y se evalúan además con solo 24 tickets escritos a mano. Triagent es un prototipo académico: sus decisiones deben revisarse por una persona y no sustituyen a los servicios de emergencia.
+> **Aviso:** los modelos se entrenan con datos sintéticos y se evalúan con 224 tickets escritos a mano. Triagent es un prototipo académico: sus decisiones deben revisarse por una persona y no sustituyen a los servicios de emergencia.
 
 ---
 
@@ -25,7 +26,7 @@ Triagent es un agente **híbrido neuro-simbólico** que recibe las solicitudes q
 - [Estructura del repositorio](#estructura-del-repositorio)
 - [Datos](#datos)
 - [Evaluación experimental](#evaluación-experimental)
-- [Dashboard web y API](#dashboard-web-y-api)
+- [Panel web y API](#panel-web-y-api)
 - [Integración con GLPI](#integración-con-glpi)
 - [Pruebas](#pruebas)
 - [Limitaciones conocidas](#limitaciones-conocidas)
@@ -34,43 +35,41 @@ Triagent es un agente **híbrido neuro-simbólico** que recibe las solicitudes q
 
 ## Inicio rápido
 
-Requisitos: **Python 3.10+** (probado con 3.14) y, solo para el dashboard, **Docker Desktop/Engine**.
+Requisitos: **Python 3.10+** (probado con 3.14) y, para el panel, **Docker Desktop/Engine**.
 
 ```bash
-# 1. Crear y activar un entorno virtual
 python -m venv .venv
-source .venv/bin/activate          # Linux / macOS
-# .venv\Scripts\activate           # Windows (PowerShell / cmd)
-
-# 2. Instalar dependencias
+.venv\Scripts\activate             # Windows (PowerShell / cmd)
+# source .venv/bin/activate        # Linux / macOS
 pip install -r requirements.txt
 
-# 3. Demostración guiada por consola (no necesita Docker ni GLPI)
-python main.py demo
+python main.py demo                # demostración por consola (no necesita Docker ni GLPI)
+python main.py web                 # panel en http://localhost:5000 conectado a GLPI
 ```
 
-Los modelos ya entrenados están incluidos en `models/`, por lo que la demo funciona sin reentrenar. Para usar el dashboard conectado a GLPI, sigue primero la sección [Integración con GLPI](#integración-con-glpi) y luego ejecuta `python main.py web`.
+Los modelos ya entrenados están en `models/`. La primera vez que se usa GLPI hay que instalarlo y activar su API (ver [Integración con GLPI](#integración-con-glpi)).
 
 ---
 
 ## Comandos
 
-Todos los comandos se ejecutan desde la raíz del proyecto con `python main.py <comando>`.
+Todos se ejecutan desde la raíz con `python main.py <comando>`.
 
 | Comando | Qué hace | Necesita GLPI |
 | :--- | :--- | :---: |
 | `demo` *(por defecto)* | Demostración guiada con tickets de ejemplo. | No |
 | `interactivo` | Escribe tickets por teclado y ve la decisión del agente. | No |
-| `web [puerto]` | Levanta GLPI con Docker Compose y abre el dashboard en `http://localhost:5000`. | Sí |
-| `generate` | Genera `data/tickets_sinteticos.csv` (6.000 tickets). | No |
-| `train` | Entrena y evalúa el modelo clásico (TF-IDF + Regresión Logística). | No |
-| `deep` | Entrena y evalúa la red neuronal MLP. | No |
+| `web [puerto]` | Levanta GLPI con Docker Compose, prepara el catálogo de técnicos y abre el panel en `http://localhost:5000`. | Sí |
+| `glpi-setup` | Crea en GLPI los grupos, técnicos y categorías de la ontología (idempotente). | Sí |
+| `glpi-demo` | `glpi-setup` + 12 casos de demostración procesados por el agente y escritos en GLPI. | Sí |
+| `generate` | Genera `data/tickets_sinteticos.csv` (10.000 tickets). | No |
+| `train` | Entrena el modelo clásico de urgencia, el de formulario y el de plataforma. | No |
+| `deep` | Entrena la red neuronal MLP (unos 6 minutos). | No |
 | `factores` | Entrena un clasificador por factor de la rúbrica (`models/factores.joblib`). | No |
 | `sla` | Genera el histórico de SLA y compara modelos de regresión. | No |
-| `evaluar` | Compara modelos, reglas y agente completo en todos los conjuntos (`reports/evaluacion.json`). | No |
-| `all` | Ejecuta `generate` → `train` → `deep` → `factores` → `sla` → `evaluar` en orden. | No |
-
-Las métricas de entrenamiento se escriben en `reports/metrics.json` y `reports/metrics_deep.json`; los modelos, en `models/*.joblib`.
+| `ajustar` | Ajusta los parámetros de la inferencia con los conjuntos de **desarrollo** (`reports/ajuste.json`). | No |
+| `evaluar` | Compara estrategias en todos los conjuntos (`reports/evaluacion.json`). | No |
+| `all` | `generate` → `train` → `deep` → `factores` → `sla` → `evaluar`. | No |
 
 ---
 
@@ -82,49 +81,50 @@ El orquestador ([`src/triage/agent.py`](src/triage/agent.py)) sigue el ciclo de 
  Ticket (formulario elegido, apoyo, asunto, descripción, fecha)
    │
    ▼
- 1. PERCEPCIÓN ───────────────────────────────────────────────────────────────
-   • Clasificadores ML/DL → urgencia y formulario correcto + confianza.
-   • Extracción de los factores de la rúbrica:
+ 1. PERCEPCIÓN
+   • Un clasificador por factor → distribución de probabilidad de cada factor
        tipo (falla/duda) · alcance (individual/grupo/institucional)
        bloquea (sí/no) · plazo (inmediato/cercano/ninguno) · alternativa (sí/no)
-     Un clasificador por factor lee el texto libre; si aparece una frase explícita
-     de config/senales.yaml sobre ese factor, la frase manda (en alcance y plazo
-     se toma el valor más grave entre frase y modelo).
+     El texto se representa con TF-IDF de palabras con la negación marcada
+     ("no tengo otro pc" ≠ "uso otro pc") y n-gramas de letras.
+   • Frases explícitas de config/senales.yaml (buscadas como palabras completas).
+   • MLP de urgencia directa y clasificadores de formulario y de plataforma.
    • Señales especiales: ticket ya resuelto, riesgo físico, navegador bloqueado en examen.
    │
    ▼
- 2. RAZONAMIENTO (en este orden de precedencia) ──────────────────────────────
-   a. Motor FOL: encadenamiento hacia adelante sobre los factores.
-      Si varias reglas concluyen urgencias distintas, gana la más alta.
-      Si la confianza del ML < 0.55 → revisión humana.
-   b. Memoria de casos (CBR): si un técnico corrigió un ticket similar
-      (similitud coseno ≥ 0.55), se adopta su corrección más reciente.
-      Una urgencia Crítica no se rebaja así: queda en revisión humana.
-   c. Anulaciones de seguridad: riesgo físico o navegador bloqueado durante
-      una evaluación → Crítica + escalamiento + revisión humana.
-   d. Formulario: se corrige si el modelo predice otro con confianza ≥ 0.60.
-   e. Ontología: grupo resolutor, técnico y SLA según plataforma y urgencia.
-   f. DBSCAN: ≥ 3 reportes similares de falla bloqueante en 3 h → incidente
-      masivo, escalado a Crítica. Duplicados se vinculan al ticket original.
-   g. Regresión: horas estimadas de resolución y nivel de riesgo de SLA.
+ 2. RAZONAMIENTO
+   a. Inferencia probabilística: P(urgencia) sumando sobre los 72 mundos posibles de
+      factores (las frases explícitas actúan como evidencia), mezclada con la MLP.
+      Se elige la urgencia de MENOR COSTO ESPERADO (subestimar cuesta más; dejar una
+      Crítica en Baja o Media es el error más caro). P < 0,50 → revisión humana.
+   b. Motor FOL: deduce la urgencia del mundo más probable y deja la prueba formal.
+   c. Memoria de casos (CBR): adopta la corrección de un técnico en un ticket parecido
+      (nunca rebaja una Crítica sin revisión).
+   d. Seguridad: riesgo físico o navegador bloqueado en examen → Crítica.
+   e. Formulario: se corrige si el modelo propone otro con confianza ≥ 0,60.
+   f. DBSCAN: duplicados (se vinculan) e incidentes masivos (≥ 3 fallas en 3 h → Crítica).
+   g. Ontología: plataforma (apoyo + texto) → grupo (las consultas van a Nivel 1) →
+      técnico (especialidad, nivel 2 para Alta/Crítica, menor carga abierta en GLPI).
+   h. Regresión: horas estimadas y riesgo de incumplir el SLA.
    │
    ▼
- 3. ACCIÓN ───────────────────────────────────────────────────────────────────
-   • Urgencia final, formulario final, técnico asignado.
-   • Respuesta preliminar al estudiante (SLA, autoservicio, aviso de duplicado).
-   • En el dashboard: actualización del ticket y seguimiento en GLPI.
+ 3. ACCIÓN (en GLPI)
+   • Urgencia, impacto, tipo, categoría, técnico y grupo asignados, fecha límite.
+   • Seguimiento público con la respuesta al estudiante.
+   • Nota privada con la justificación (factores, reglas, probabilidades).
+   • Duplicado vinculado; problema que agrupa los reportes de una caída masiva.
    │
    ▼
- 4. MEMORIA ──────────────────────────────────────────────────────────────────
-   • Trabajo: buffer temporal de tickets recientes para el clustering.
+ 4. MEMORIA
+   • Trabajo: tickets recientes para el clustering.
    • Largo plazo: data/feedback_log.jsonl con las correcciones de los técnicos.
 ```
 
-El resultado es un `DecisionAgente` con la urgencia, el enrutamiento, el SLA, los indicadores de duplicado/incidente masivo, la respuesta preliminar y la **traza de justificación** (reglas disparadas y motivos), de modo que cada decisión es auditable.
+El resultado es un `DecisionAgente` con la urgencia, su distribución de probabilidad, los factores con su evidencia, los pasos del razonamiento en lenguaje claro, la traza formal, el enrutamiento y la respuesta.
 
 ### Rúbrica de urgencia
 
-La urgencia "correcta" se define en [`src/triage/rubric.py`](src/triage/rubric.py) a partir de los cinco factores. Es la misma función que etiqueta los datos sintéticos y en la que se basan las reglas FOL:
+La urgencia "correcta" se define en [`src/triage/rubric.py`](src/triage/rubric.py) a partir de los cinco factores. Es la misma función que etiqueta los datos y que formalizan las reglas FOL:
 
 | Situación | Urgencia |
 | :--- | :--- |
@@ -137,7 +137,7 @@ La urgencia "correcta" se define en [`src/triage/rubric.py`](src/triage/rubric.p
 | Duda o falla no bloqueante con algún plazo | Media |
 | Duda o falla no bloqueante sin plazo | Baja |
 
-Las señales explícitas de peligro físico (por ejemplo, una extremidad atrapada o dificultad para respirar) fuerzan prioridad Crítica, revisión humana y una respuesta que indica pedir ayuda presencial inmediata, incluso si el ticket es duplicado.
+Una consulta siempre se trata como individual: una pregunta no es un incidente que afecte a un grupo.
 
 ---
 
@@ -145,13 +145,13 @@ Las señales explícitas de peligro físico (por ejemplo, una extremidad atrapad
 
 | Técnica | Módulo | Función en el agente |
 | :--- | :--- | :--- |
-| **Aprendizaje supervisado** | [`train.py`](src/triage/train.py) | Modelo base: TF-IDF de n-gramas de palabras y caracteres + Regresión Logística balanceada. |
-| **Percepción de factores** | [`factor_model.py`](src/triage/factor_model.py) | Un clasificador TF-IDF + Logística por factor de la rúbrica; la rúbrica y el FOL deciden la urgencia con esos factores. |
-| **Deep Learning** | [`deep_model.py`](src/triage/deep_model.py) | MLP densa (128 → 64, ReLU, Adam, L2, parada temprana). Es el modelo que usa el dashboard. |
-| **Lógica de primer orden** | [`fol_rules.py`](src/triage/fol_rules.py) | Cláusulas de Horn con encadenamiento hacia adelante; actúa como red de seguridad explicable sobre el ML. |
-| **Ontología** | [`ontology.py`](src/triage/ontology.py), [`config/ontology.yaml`](config/ontology.yaml) | Plataformas → grupos resolutores → técnicos y políticas de SLA. |
+| **Aprendizaje supervisado** | [`factor_model.py`](src/triage/factor_model.py), [`train.py`](src/triage/train.py) | Un clasificador por factor (TF-IDF con negación + Regresión Logística), formulario y plataforma. |
+| **Deep Learning** | [`deep_model.py`](src/triage/deep_model.py) | MLP (128 → 64, ReLU, Adam, L2, parada temprana) para la urgencia directa y el formulario. |
+| **Razonamiento probabilístico** | [`inferencia.py`](src/triage/inferencia.py) | Distribución de la urgencia sobre los mundos posibles y decisión de costo mínimo. |
+| **Lógica de primer orden** | [`fol_rules.py`](src/triage/fol_rules.py) | Cláusulas de Horn con encadenamiento hacia adelante; prueba explicable. |
+| **Ontología** | [`ontology.py`](src/triage/ontology.py), [`config/ontology.yaml`](config/ontology.yaml) | Plataformas, grupos, 12 técnicos con especialidad y nivel, políticas de SLA. |
 | **Aprendizaje no supervisado** | [`clustering.py`](src/triage/clustering.py) | DBSCAN y similitud coseno en ventana de 3 h para duplicados e incidentes masivos. |
-| **Regresión** | [`sla_regression.py`](src/triage/sla_regression.py) | Compara Lineal, Polinomial (grado 2) y Ridge para estimar horas de resolución y riesgo de SLA. |
+| **Regresión** | [`sla_regression.py`](src/triage/sla_regression.py) | Lineal, polinomial y Ridge para horas de resolución y riesgo de SLA. |
 | **Razonamiento basado en casos** | [`agent.py`](src/triage/agent.py) (`MemoriaAgente`) | Reutiliza correcciones humanas de tickets similares. |
 
 ---
@@ -162,232 +162,186 @@ Las señales explícitas de peligro físico (por ejemplo, una extremidad atrapad
 Triagent/
 ├── main.py                  # Punto de entrada (CLI)
 ├── demo.py                  # Demo guiada y modo interactivo
-├── requirements.txt         # Dependencias (scikit-learn fijado por los modelos)
-├── requirements-dev.txt     # + pytest
-├── pyproject.toml           # Configuración de pytest
-├── .env.example             # Plantilla de credenciales de GLPI
-├── .github/workflows/       # CI: pytest en cada push / PR
+├── CLAUDE.md                # Contexto del proyecto para asistentes de código
 ├── config/
-│   ├── ontology.yaml        # Plataformas, grupos, técnicos y SLA
-│   ├── senales.yaml         # Frases que detectan tipo, alcance, bloqueo, plazo...
+│   ├── ontology.yaml        # Plataformas, grupos, técnicos (con usuario de GLPI) y SLA
+│   ├── senales.yaml         # Frases explícitas por factor
 │   └── taxonomy.yaml        # Formularios y opciones de "apoyo" de Tooli
 ├── src/triage/
 │   ├── agent.py             # Orquestador: percibir → razonar → actuar → memoria
+│   ├── inferencia.py        # Inferencia probabilística y decisión de costo mínimo
+│   ├── ajuste.py            # Ajuste de parámetros con los conjuntos de desarrollo
+│   ├── texto.py             # Vectorizador común con negación marcada
 │   ├── rubric.py            # Definición de la urgencia a partir de factores
 │   ├── fol_rules.py         # Motor de inferencia FOL
-│   ├── ontology.py          # Enrutamiento técnico
+│   ├── ontology.py          # Enrutamiento: plataforma, grupo, técnico, SLA
 │   ├── clustering.py        # Duplicados e incidentes masivos (DBSCAN)
 │   ├── sla_regression.py    # Estimación de tiempos y riesgo de SLA
-│   ├── train.py             # Modelo clásico TF-IDF + Logística
-│   ├── deep_model.py        # Red neuronal MLP
 │   ├── factor_model.py      # Un clasificador por factor de la rúbrica
-│   ├── evaluate.py          # Comparación de estrategias (python main.py evaluar)
-│   ├── generate.py          # Generador de tickets sintéticos
-│   ├── banks.py             # Bancos de frases para el generador
-│   ├── response_generator.py# Respuesta preliminar al estudiante
-│   ├── glpi_client.py       # Cliente de la API REST legacy de GLPI (+ mock)
-│   ├── web_dashboard.py     # Servidor HTTP y API del dashboard
-│   └── static/index.html    # Interfaz del dashboard (HTML/CSS/JS)
+│   ├── train.py / deep_model.py
+│   ├── evaluate.py          # Comparación de estrategias
+│   ├── generate.py / banks.py   # Generador sintético (v3)
+│   ├── response_generator.py    # Respuesta al estudiante (texto y HTML)
+│   ├── glpi_client.py       # Cliente de la API REST legacy de GLPI (+ simulado)
+│   ├── glpi_sync.py         # Catálogo en GLPI y escritura de la decisión completa
+│   ├── web_dashboard.py     # Servidor HTTP y API del panel
+│   └── static/index.html    # Interfaz del panel (HTML/CSS/JS, sin framework)
 ├── data/
-│   ├── tickets_sinteticos.csv   # 6.000 tickets generados
-│   ├── gold_manual.csv          # 24 tickets escritos a mano (6 por urgencia)
-│   ├── historico_sla.csv        # 3.000 registros sintéticos de resolución
-│   ├── feedback_log.jsonl       # Correcciones humanas (local, no versionado)
-│   └── decisiones.jsonl         # Decisiones del agente en el panel (local, no versionado)
-├── models/                  # Modelos entrenados (.joblib)
-├── reports/                 # Métricas de evaluación (.json)
-├── docker/docker-compose.yml# GLPI + MariaDB
-├── tests/                   # Pruebas (scripts ejecutables)
-└── entregables/             # Documento y diapositivas de la sustentación
+│   ├── tickets_sinteticos.csv   # 10.000 tickets generados
+│   ├── gold_manual.csv          # 24 tickets a mano (desarrollo)
+│   ├── gold_holdout.csv         # 80 tickets a mano (desarrollo desde la v3)
+│   ├── gold_prueba.csv          # 120 tickets a mano (prueba final, congelada)
+│   └── historico_sla.csv
+├── models/  reports/  docker/  tests/
 ```
 
 ---
 
 ## Datos
 
-- **Tickets sintéticos** (`generate.py` + `banks.py`): 6.000 tickets con la forma de los formularios de Tooli (Fallas Técnicas TIC, Salas de Cómputo, Procesos de Pago, Soporte Durante Matrícula). Se añade ruido realista: pistas omitidas, errores de tipeo, registro informal, un 12 % de formularios equivocados y un 5 % de ruido en la etiqueta.
-- **Gold de desarrollo** (`gold_manual.csv`): 24 tickets redactados a mano, seis por nivel de urgencia. Las reglas se ajustaron mirando estos tickets, así que ya no sirven como medida independiente.
-- **Gold de validación** (`gold_holdout.csv`): 80 tickets redactados a mano (20 por urgencia, 5 con formulario equivocado) con los cinco factores etiquetados; la urgencia se obtiene aplicando la rúbrica a esos factores. **No se debe usar para ajustar reglas ni modelos**: si se ajusta mirando sus errores, deja de medir. Se escribieron conociendo el sistema, así que sigue siendo menos exigente que tickets reales.
-- **Histórico de SLA** (`historico_sla.csv`): generado con una función conocida de urgencia, complejidad y carga de la cola.
-
-Más ejemplos sintéticos no garantizan más precisión: el texto proviene de plantillas, así que las métricas sobre el conjunto sintético son optimistas.
+- **Tickets sintéticos** (`generate.py` + `banks.py`, versión 3): 10.000 tickets con la forma de los formularios de Tooli. Los síntomas están separados en *bloqueantes* y *parciales*, así que el texto y la etiqueta `bloquea` son coherentes. Las frases de los factores se arman con piezas combinables, que incluyen negaciones ("no cuento con datos del celular"), plazos en lenguaje libre ("hoy a las 6 cierra…") y alcances ("somos como 20 con el mismo error"). Las consultas siempre son individuales. Hay ruido realista: pistas omitidas, errores de tipeo, 12 % de formularios equivocados, apoyos mal elegidos y 5 % de ruido en la etiqueta de urgencia.
+- **Desarrollo:** `gold_manual.csv` (24) y `gold_holdout.csv` (80), con los factores etiquetados. En la versión 3 se analizaron sus errores y se ajustaron parámetros con ellos, así que ya no miden de forma independiente.
+- **Prueba final:** `gold_prueba.csv`. Son 120 tickets (30 por urgencia), con factores, formulario y plataforma etiquetados, que se escribieron y **congelaron antes de las mejoras** de la versión 3. Nunca se usaron para ajustar; la línea base está en `reports/linea_base_gold_prueba.json`.
+- **Control de fugas:** [`tests/test_fuga_datos.py`](tests/test_fuga_datos.py) comprueba que ninguna frase del banco comparte 5 palabras seguidas con un ticket de validación o de prueba.
+- **Histórico de SLA** (`historico_sla.csv`): generado con una función conocida de urgencia, complejidad y carga.
 
 ---
 
 ## Evaluación experimental
 
-### Agente completo vs. componentes
+`python main.py evaluar` compara seis estrategias sobre los mismos tickets: Regresión Logística, MLP, reglas solas (frases), modelos por factor (valor más probable + rúbrica), la combinación anterior (v2) y el **agente** completo.
 
-`python main.py evaluar` compara cinco estrategias sobre los mismos tickets: el modelo clásico, el MLP, las **reglas solas** (rúbrica sobre los factores que detectan las frases de `config/senales.yaml`), los **modelos de factores** (rúbrica sobre los factores que predicen los clasificadores por factor) y el **agente** completo (lo que usa el dashboard).
+### Prueba final (120 tickets nunca usados para ajustar)
 
-| Estrategia | Sintético (n=1.199) | Gold desarrollo (n=24) | Gold validación (n=80) | Críticos subestimados (validación) ↓ |
-| :--- | :---: | :---: | :---: | :---: |
-| Regresión Logística | 0.737 | 0.625 | 0.625 | 15 % |
-| Red MLP | 0.747 | 0.583 | 0.625 | 20 % |
-| Reglas solas (frases) | 0.472 | 1.000 | 0.438 | 60 % |
-| Modelos de factores | **0.795** | 0.625 | 0.613 | **10 %** |
-| **Agente completo** | 0.667 | 0.958 | **0.637** | **10 %** |
+| Estrategia | Antes (v2) | Ahora (v3) | Críticos subestimados antes → ahora |
+| :--- | :---: | :---: | :---: |
+| Regresión Logística | 0.642 | 0.733 | 26,7 % → 10,0 % |
+| Red MLP | 0.633 | 0.725 | 23,3 % → 6,7 % |
+| Solo frases + reglas | 0.442 | 0.442 | 50,0 % → 46,7 % |
+| Modelos por factor | 0.608 | 0.742 | 23,3 % → 3,3 % |
+| Combinación v2 con modelos nuevos | — | 0.750 | — → 0,0 % |
+| **Agente completo** | **0.675** | **0.767** | **13,3 % → 0,0 %** |
 
-*Exactitud de urgencia.* Exactitud por factor en el gold de validación:
-
-| Fuente | tipo | alcance | bloquea | plazo | alternativa |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| Frases | 0.94 | 0.80 | 0.64 | 0.70 | 0.82 |
-| Modelos de factores | 0.91 | 0.88 | 0.66 | 0.85 | 0.69 |
-| Agente (combinación) | 0.89 | 0.81 | 0.78 | 0.88 | 0.69 |
-
-Evolución del agente en el gold de validación:
-
-| Versión | Exactitud | Críticos subestimados |
+| Otras medidas en la prueba final | Antes | Ahora |
 | :--- | :---: | :---: |
-| Solo frases de `senales.yaml` | 0.438 | 60 % |
-| + modelos por factor | 0.525 | 30 % |
-| + datos sintéticos más variados | **0.637** | **10 %** |
+| Plataforma correcta (enrutamiento) | 0.908 (solo el apoyo elegido) | **0.967** |
+| Formulario correcto | 0.967 | 0.917 |
+| Tickets que piden revisión humana | — | 14 % |
+| Acierto en los que **no** piden revisión | — | 0.825 |
 
-Lecturas:
+Exactitud por factor en la prueba final (agente, antes → ahora): tipo 0,92 → 0,99 · alcance 0,86 → 0,87 · bloquea 0,83 → 0,94 · plazo 0,90 → 0,88 · alternativa 0,76 → 0,90.
 
-- **El motor FOL reproduce la rúbrica**: con los mismos factores, la urgencia del agente coincide con la de la rúbrica en el 99,8 % de los tickets sintéticos. La calidad del agente depende casi por completo de detectar bien los factores.
-- **Combinar frases y modelos por factor es lo que mejor generaliza.** La regla de combinación se eligió con el conjunto sintético y el gold de desarrollo, sin mirar el de validación.
-- **La variedad del texto sintético pesa más que la cantidad.** Los bancos de pistas de `banks.py` pasaron de 44 a 131 frases, con plantillas que varían minutos, horas, días, actividades y trámites. Con el mismo número de tickets, la exactitud en el gold de validación subió de 0.525 a 0.637. La exactitud en el sintético bajó porque ahora es más difícil, no porque el modelo empeorara.
-- **Advertencia:** los bancos nuevos y el gold de validación los escribió el mismo autor. Se eliminaron las frases que coincidían en cuatro o más palabras seguidas con ese gold, pero comparten estilo, así que la mejora puede estar algo inflada. Una validación independiente necesita tickets escritos por otras personas o tickets reales.
-- **El 100 % de las reglas en el gold de desarrollo es sobreajuste**: las frases se escribieron mirando esos 24 tickets.
+### Todos los conjuntos (agente completo)
 
-### Clasificación de urgencia (solo modelos)
+| Conjunto | Exactitud | Macro-F1 | Críticos subestimados |
+| :--- | :---: | :---: | :---: |
+| Sintético (prueba, n=2.000) | 0.859 | 0.847 | 0,5 % |
+| Desarrollo: gold_manual (n=24) | 0.917 | 0.916 | 0 % |
+| Desarrollo: gold_holdout (n=80) | 0.813 | 0.819 | 0 % |
+| **Prueba final: gold_prueba (n=120)** | **0.767** | **0.775** | **0 %** |
 
-| Modelo | Conjunto | Exactitud | Macro-F1 | Críticos subestimados ↓ |
-| :--- | :--- | :---: | :---: | :---: |
-| Línea base: todo "Media" | Sintético | — | 0.118 | — |
-| Regresión Logística (TF-IDF) | Sintético (test, n=1.199) | 0.737 | **0.681** | 8.2 % |
-| Red MLP | Sintético (test, n=1.199) | **0.747** | 0.680 | **7.1 %** |
-| Regresión Logística (TF-IDF) | Gold desarrollo (n=24) | **0.625** | **0.610** | 16.7 % |
-| Red MLP | Gold desarrollo (n=24) | 0.583 | 0.571 | 16.7 % |
+Evolución en `gold_holdout`: 0,438 (v1, solo frases) → 0,637 (v2) → 0,813 (v3, ya como desarrollo).
 
-"Críticos subestimados" es la fracción de tickets Críticos que se predijo como Baja o Media (menor es mejor; no cuenta las predicciones Alta). En el gold de desarrollo cada clase tiene solo seis tickets, así que un ticket equivale a ~17 puntos porcentuales.
+### Qué produjo la mejora
 
-### Formulario correcto
+1. **Coherencia del generador.** Antes, `bloquea` se sorteaba sin relación con el síntoma ("no puedo entrar a Banner" podía quedar como no bloqueante). Al separar síntomas bloqueantes y parciales, la exactitud de `bloquea` en desarrollo pasó de 0,66 a 0,96.
+2. **Negación.** "No hay otra sala libre" ya no se lee como alternativa: `alternativa` subió de 0,69 a 0,90 en desarrollo.
+3. **Inferencia probabilística en vez de valores fijos.** Ya no se descarta la incertidumbre de cada factor. La decisión de costo mínimo eliminó los Críticos subestimados.
+4. **Errores de dominio corregidos:** frases buscadas como palabras completas ("como" coincidía dentro de "incómodo"), "próximo semestre" ya no cuenta como plazo y una consulta no se considera grupal.
 
-Ambos modelos obtienen 1.00 de exactitud en el conjunto sintético; en el gold de desarrollo, 0.917 (Regresión Logística) y 0.958 (MLP). El agente corrige bien el formulario en el 93,8 % del gold de validación.
+### Honestidad sobre las cifras
+
+- Los parámetros de la inferencia (`reports/ajuste.json`) se eligieron **solo** con sintético, gold_manual y gold_holdout.
+- La prueba final se midió dos veces: tras la v3.0 dio 0,783 y tras unas correcciones motivadas por los casos de demostración dio 0,767. Se reporta la última, no la mejor.
+- Los tickets de prueba y los bancos del generador los escribió el mismo equipo. Hay un control automático de copias literales, pero comparten estilo; con tickets reales el rendimiento puede ser menor.
+- El formulario bajó de 0,967 a 0,917 con los datos nuevos; sigue siendo una limitación.
 
 ### Regresión de SLA
 
-`python main.py sla` compara los tres modelos y guarda el mejor. El modelo polinomial alcanza R² ≈ 0.98, pero el histórico se generó con una función cuadrática conocida, por lo que ese valor mide la capacidad de recuperar esa función, no el rendimiento con tiempos reales.
+El modelo polinomial alcanza R² ≈ 0.98, pero el histórico se generó con una función cuadrática conocida: el valor mide la capacidad de recuperar esa función, no el rendimiento con tiempos reales.
 
 ---
 
-## Dashboard web y API
+## Panel web y API
 
-`python main.py web` sirve un dashboard en `http://localhost:5000` con navegación lateral, métricas y actividad reciente, simulador de solicitudes, cola de GLPI y catálogo de especialistas. Tiene modo claro/oscuro (recuerda la preferencia) y se adapta a pantallas pequeñas.
+`python main.py web` sirve el panel en `http://localhost:5000`. Tiene cinco vistas, modo claro u oscuro, y se adapta a pantallas pequeñas:
 
-- El resumen considera hasta 1.000 tickets recientes.
-- El indicador de cumplimiento de SLA solo se calcula cuando GLPI proporciona la fecha límite y la fecha de resolución.
-- **Corregir** (en la cola) actualiza únicamente la urgencia del ticket en GLPI y después guarda la corrección para el aprendizaje local. No cambia el estado del ticket. Si GLPI rechaza el cambio, no se registra la corrección.
-- La columna **Agente** de la cola muestra, para los tickets que procesó el agente, si requieren revisión humana y la confianza del modelo. **Detalle** abre la decisión completa: urgencia del agente frente a la de GLPI, formulario, técnico, los cinco factores detectados y la justificación de las reglas. Las decisiones se guardan en `data/decisiones.jsonl` (no versionado), así que se conservan al reiniciar el panel.
-- El filtro **Requiere revisión** deja solo los tickets que el agente marcó para revisión humana.
-- **Correcciones de técnicos** lista el historial (vigentes, reemplazadas y anuladas). **Deshacer** devuelve el ticket a la urgencia que tenía en GLPI antes de la corrección y anula esa corrección, de modo que el agente deja de aprender de ella.
+- **Hoy:** franja de tickets abiertos por urgencia, los que necesitan atención (Críticos o para revisar) y la carga de cada especialista leída de GLPI.
+- **Nueva solicitud:** un formulario como el de Tooli. La decisión se muestra como un *expediente*: la "pulsera de triaje" con la probabilidad de cada urgencia, las cinco preguntas con su respuesta y la evidencia citada del texto, los pasos del razonamiento (con la prueba formal plegable), el especialista asignado con los candidatos y su carga, lo que quedó escrito en GLPI y la respuesta al estudiante.
+- **Cola de GLPI:** filtros por urgencia y revisión, técnico asignado, seguridad del agente, detalle en un panel lateral y corrección de la urgencia. Más abajo está el historial de correcciones, con opción de deshacer.
+- **Especialistas:** los técnicos por grupo, con usuario real en GLPI, especialidades, nivel y tickets abiertos, y los tiempos de atención por urgencia.
+- **Qué tan bien acierta:** métricas de la prueba final, antes y después, por estrategia y por factor.
 
-Endpoints que usa el dashboard:
+Enlaces directos: `#ticket/ID` abre el detalle y `#nuevo/ID` muestra la decisión en la vista de solicitud.
 
 | Método | Ruta | Descripción |
 | :--- | :--- | :--- |
-| `GET` | `/api/dashboard` | Tickets de GLPI, métricas resumidas y decisiones del agente para esos tickets. |
-| `GET` | `/api/tickets` | Tickets de GLPI. |
-| `GET` | `/api/ontologia` | Técnicos y políticas de SLA. |
-| `POST` | `/api/triajar` | Crea el ticket en GLPI, lo procesa con el agente y escribe urgencia, técnico y respuesta preliminar. Cuerpo: `asunto`, `descripcion`, `formulario_elegido`, `apoyo`. |
-| `POST` | `/api/feedback` | Corrige la urgencia en GLPI y la guarda en la memoria. Cuerpo: `id_ticket`, `urgencia_corregida`. |
-| `POST` | `/api/feedback/deshacer` | Anula la corrección vigente de un ticket y restaura su urgencia anterior en GLPI. Cuerpo: `id_ticket`. |
-| `GET` | `/api/correcciones` | Historial de correcciones, de la más reciente a la más antigua. |
+| `GET` | `/api/dashboard` | Tickets de GLPI, métricas, decisiones del agente y técnicos asignados. |
+| `GET` | `/api/especialistas` | Técnicos con su usuario en GLPI, carga abierta y grupos; políticas de SLA. |
+| `GET` | `/api/evaluacion` | Reportes de evaluación, línea base y ajuste. |
+| `GET` | `/api/correcciones` | Historial de correcciones. |
+| `POST` | `/api/triajar` | Crea el ticket en GLPI, lo procesa y escribe la decisión completa. Cuerpo: `asunto`, `descripcion`, `formulario_elegido`, `apoyo`. |
+| `POST` | `/api/feedback` | Corrige la urgencia en GLPI (con nota privada) y la guarda en la memoria. |
+| `POST` | `/api/feedback/deshacer` | Anula la corrección vigente y restaura la urgencia anterior. |
+| `POST` | `/api/demo` | Carga los casos de demostración. |
 
-> El dashboard no tiene autenticación, así que por defecto solo acepta conexiones desde el mismo equipo (`127.0.0.1`). Para abrirlo a la red local (por ejemplo, en una sustentación) define `TRIAGENT_HOST=0.0.0.0`, y hazlo solo en una red de confianza.
-
-El tamaño de la cola (tickets no resueltos ni cerrados) que ve el dashboard alimenta el estimador de SLA del agente; mientras no se haya cargado, se asume una cola de 12 tickets.
+> El panel no tiene autenticación: por defecto solo acepta conexiones desde el mismo equipo. `TRIAGENT_HOST=0.0.0.0` lo abre a la red; úsalo solo en una red de confianza.
 
 ---
 
 ## Integración con GLPI
 
-`python main.py web` ejecuta `docker compose up -d`, espera a que GLPI responda en el puerto 8080 y luego inicia el dashboard. Docker Desktop/Engine debe estar abierto; el comando no lo inicia por sí mismo. También puedes levantar los servicios a mano:
-
-```bash
-docker compose -f docker/docker-compose.yml up -d
-```
-
-- GLPI Web: `http://localhost:8080` (credenciales iniciales `glpi` / `glpi`)
-- API REST legacy: `http://localhost:8080/apirest.php`
-
-Las imágenes están fijadas por digest y la versión de GLPI se fija con `VERSION_GLPI` (12.0.2) en `docker/docker-compose.yml`, para que todo el equipo instale exactamente la misma versión.
+`python main.py web` ejecuta `docker compose up -d`, espera a GLPI en el puerto 8080, crea el catálogo si falta y abre el panel. **No uses `docker compose down -v`**: borra la instalación.
 
 ### Configuración inicial (una sola vez)
 
-La instalación de GLPI y su configuración de API se guardan en volúmenes de Docker. **No uses `docker compose down -v`** si quieres conservarlas.
-
-1. Completa el instalador web. Para MariaDB usa servidor `mariadb`, base de datos `glpi_db`, usuario `glpi_user` y contraseña `glpi_secure_password`.
-2. Activa la **API legacy** en **Configuración → General → API**.
-3. Crea y activa un **cliente API** que permita la IP de origen del agente y copia su **App-Token**. Si GLPI responde `ERROR_NOT_ALLOWED_IP`, autoriza la IP que aparece en el error.
-4. En las preferencias del usuario de GLPI, genera o copia el **User-Token** de API. Si el inicio con contraseña está deshabilitado, este token es obligatorio.
-5. Crea el archivo de configuración local y reemplaza los tokens:
-
+1. Instala GLPI. Puedes usar el asistente web en `http://localhost:8080` (servidor `mariadb`, base `glpi_db`, usuario `glpi_user`, contraseña `glpi_secure_password`) o la consola:
    ```bash
-   cp .env.example .env
+   docker exec -u www-data glpi_app php bin/console db:install --db-host=mariadb --db-name=glpi_db --db-user=glpi_user --db-password=glpi_secure_password --default-language=es_ES --no-interaction
    ```
+2. Activa la API legacy (**Configuración → General → API**), o con la consola: `php bin/console config:set enable_api 1` y `config:set enable_api_login_credentials 1`.
+3. Permite al cliente API la IP de origen. Con Docker en Windows, las peticiones llegan desde la IP del puente de Docker, no desde 127.0.0.1.
+4. Crea `.env` a partir de `.env.example`: con `GLPI_USER`/`GLPI_PASSWORD` (por defecto `glpi`/`glpi`) o con `GLPI_USER_TOKEN` y `GLPI_APP_TOKEN`.
+5. `python main.py glpi-demo` crea los 5 grupos, los 12 técnicos (contraseña inicial `Triagent2026!`), las 10 categorías y el solicitante `estudiante.tooli`, y procesa 12 casos de ejemplo.
 
-   | Variable | Valor |
-   | :--- | :--- |
-   | `GLPI_API_URL` | URL de la API legacy (por defecto `http://localhost:8080/apirest.php`). |
-   | `GLPI_APP_TOKEN` | App-Token del cliente API. |
-   | `GLPI_USER_TOKEN` | User-Token del perfil. Si está definido, se usa en lugar de usuario/contraseña. |
-   | `GLPI_USER`, `GLPI_PASSWORD` | Solo si no usas `GLPI_USER_TOKEN` (autenticación Basic). |
-   | `TRIAGENT_HOST` | Opcional. Interfaz del dashboard; por defecto `127.0.0.1`. |
+### Qué escribe el agente en GLPI
 
-   Los valores pueden ir sin comillas o entre comillas simples o dobles. Las variables ya definidas en la terminal tienen prioridad sobre `.env`. El archivo está excluido de Git: no compartas su contenido.
+| Campo u objeto de GLPI | Valor |
+| :--- | :--- |
+| Urgencia | Baja 2 · Media 3 · Alta 4 · Crítica 5 |
+| Impacto | Según el alcance: individual 2 · grupo 4 · institucional 5. GLPI calcula la prioridad. |
+| Tipo | Incidente (falla) o Solicitud (consulta) |
+| Categoría | La plataforma identificada (una categoría ITIL por plataforma) |
+| Técnico y grupo asignados | El especialista elegido y su grupo |
+| Tiempo de solución | Fecha límite según la política de SLA |
+| Estado | En curso (asignado) |
+| Seguimiento público | Respuesta al estudiante |
+| Seguimiento privado | Justificación: factores, probabilidades, reglas, motivos de la asignación |
+| Ticket_Ticket | Vínculo de duplicado |
+| Problem + Problem_Ticket | Problema que agrupa todos los reportes de un incidente masivo |
 
-6. Inicia el dashboard:
-
-   ```bash
-   python main.py web
-   ```
-
-El usuario o token configurado debe tener permiso para crear y actualizar tickets. Si la conexión falla, el servidor **no** pasa a modo simulado: muestra el error de GLPI para que corrijas la configuración. El cliente simulado (`ClienteGLPI(modo_mock=True)`) solo se usa en las pruebas.
+Si la conexión falla, el servidor **no** pasa a modo simulado: muestra el error de GLPI. El cliente simulado solo se usa en las pruebas.
 
 ---
 
 ## Pruebas
 
-Las pruebas no requieren GLPI real (usan el cliente simulado). Con pytest:
-
 ```bash
 pip install -r requirements-dev.txt
-pytest
+pytest                       # 50 pruebas, no necesitan GLPI
 ```
 
-GitHub Actions ejecuta `pytest` en cada push a `main` y en cada pull request ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)).
-
-Cada archivo también puede ejecutarse por separado como script:
-
-```bash
-python tests/test_rubric.py           # Rúbrica de urgencia
-python tests/test_reasoning.py        # Ontología y motor FOL
-python tests/test_priority_cases.py   # Agente vs. los 24 tickets del gold de desarrollo
-python tests/test_clustering_cases.py # Duplicados e incidentes masivos
-python tests/test_agent_full.py       # Ciclo completo del agente + GLPI mock
-python tests/test_memoria.py          # Memoria de correcciones humanas (CBR)
-python tests/test_evaluate.py         # Evaluación y consistencia del gold de validación
-python tests/test_factores.py         # Combinación de frases y modelos por factor
-python tests/test_correcciones.py     # Historial, deshacer y decisiones persistentes
-python tests/test_glpi_client.py      # Cliente de GLPI
-python tests/test_dashboard.py        # Endpoints del dashboard
-python tests/test_main.py             # Arranque y carga de .env
-```
-
+GitHub Actions las ejecuta en cada push y pull request. Las nuevas de la v3 son `test_inferencia.py` (mundos posibles, costo, palabras completas, enrutamiento por texto, balanceo de carga), `test_glpi_sync.py` (catálogo idempotente y decisión completa en GLPI) y `test_fuga_datos.py` (sin copias de los conjuntos de evaluación).
 
 ---
 
 ## Limitaciones conocidas
 
-- **Datos:** el entrenamiento es sintético y la evaluación con texto humano se limita a 104 tickets escritos por el equipo. Antes de un uso real se necesita un conjunto etiquetado de tickets reales.
-- **Rendimiento en tickets nuevos:** en el gold de validación el agente acierta el 63,7 % de las urgencias y subestima el 10 % de los Críticos (ver [Evaluación experimental](#evaluación-experimental)).
-- **Extracción de factores por palabras clave:** tipo, alcance, bloqueo, plazo y alternativa se detectan con las listas de frases de [`config/senales.yaml`](config/senales.yaml). Expresiones no contempladas pueden pasar desapercibidas; se pueden agregar frases en ese archivo sin tocar el código.
-- **Memoria de casos:** una corrección humana sobre un ticket similar (umbral 0.55) reemplaza la urgencia deducida por las reglas. Solo cuenta la corrección más reciente de cada ticket, y una urgencia Crítica nunca se rebaja automáticamente: se mantiene y se pide revisión humana.
-- **SLA:** el histórico es sintético y la carga de la cola de entrenamiento va de 1 a 44 tickets; con colas mucho mayores el modelo extrapola.
-- **Seguridad:** el dashboard no tiene autenticación y las contraseñas de la base de datos están en `docker-compose.yml`. No lo expongas fuera de un entorno local.
-- **Modelos serializados:** los `.joblib` dependen de la versión de scikit-learn con que se entrenaron (fijada en `requirements.txt`); si cambias de versión, reentrena con `python main.py all`.
-- **Memoria local:** `data/feedback_log.jsonl` no se versiona; cada equipo acumula sus propias correcciones.
+- **Datos:** el entrenamiento es sintético y la evaluación usa tickets escritos por el equipo. Antes de un uso real se necesita un conjunto etiquetado de tickets reales.
+- **Rendimiento en tickets nuevos:** 76,7 % de urgencias acertadas en la prueba final; uno de cada cuatro tickets recibe otra urgencia, casi siempre a un nivel de distancia. Por eso el técnico confirma (el agente pide revisión en el 14 % de los casos).
+- **Alcance y plazo** son ahora los factores más difíciles (0,87 y 0,88 en la prueba).
+- **Formulario:** 91,7 % en la prueba final, menos que en la versión anterior.
+- **Probabilidades:** suponen factores independientes y no están calibradas con datos reales.
+- **SLA:** el histórico es sintético.
+- **Seguridad:** el panel no tiene autenticación y las contraseñas de la base de datos están en `docker-compose.yml`. Solo para un entorno local.
+- **Modelos serializados:** dependen de scikit-learn 1.9.1. Si cambias de versión, reentrena con `python main.py all`.

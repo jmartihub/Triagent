@@ -1,0 +1,58 @@
+{
+  "urgencia": {
+    "modelo_clasico": {
+      "n": 120,
+      "accuracy": 0.6417,
+      "macro_f1": 0.6285,
+      "criticos_subestimados": 0.2667
+    },
+    "modelo_mlp": {
+      "n": 120,
+      "accuracy": 0.6333,
+      "macro_f1": 0.6195,
+      "criticos_subestimados": 0.2333
+    },
+    "reglas_solas": {
+      "n": 120,
+      "accuracy": 0.4417,
+      "macro_f1": 0.3812,
+      "criticos_subestimados": 0.5
+    },
+    "modelo_factores": {
+      "n": 120,
+      "accuracy": 0.6083,
+      "macro_f1": 0.5894,
+      "criticos_subestimados": 0.2333
+    },
+    "agente": {
+      "n": 120,
+      "accuracy": 0.675,
+      "macro_f1": 0.6688,
+      "criticos_subestimados": 0.1333
+    }
+  },
+  "formulario_agente": 0.9667,
+  "factores_percepcion": {
+    "frases": {
+      "tipo": 0.9333,
+      "alcance": 0.85,
+      "bloquea": 0.6917,
+      "plazo": 0.65,
+      "alternativa": 0.85
+    },
+    "modelo": {
+      "tipo": 0.9333,
+      "alcance": 0.875,
+      "bloquea": 0.7167,
+      "plazo": 0.8917,
+      "alternativa": 0.75
+    },
+    "agente": {
+      "tipo": 0.9167,
+      "alcance": 0.8583,
+      "bloquea": 0.825,
+      "plazo": 0.9,
+      "alternativa": 0.7583
+    }
+  }
+}

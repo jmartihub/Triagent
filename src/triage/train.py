@@ -16,14 +16,15 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
+import yaml
 from sklearn.dummy import DummyClassifier
-from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import classification_report, confusion_matrix
 from sklearn.model_selection import train_test_split
-from sklearn.pipeline import FeatureUnion, Pipeline
+from sklearn.pipeline import Pipeline
 
 from .rubric import NIVELES
+from .texto import vectorizador
 
 RAIZ = Path(__file__).resolve().parents[2]
 UMBRAL_MAL_FORMULARIO = 0.60
@@ -39,14 +40,8 @@ def texto_formulario(df):
 
 
 def nuevo_modelo():
-    vec = FeatureUnion([
-        ("palabras", TfidfVectorizer(ngram_range=(1, 2), min_df=2, sublinear_tf=True,
-                                     strip_accents="unicode")),
-        ("letras", TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), min_df=3,
-                                   sublinear_tf=True, strip_accents="unicode")),
-    ])
-    clf = LogisticRegression(max_iter=2000, C=4.0, class_weight="balanced", random_state=SEMILLA)
-    return Pipeline([("vec", vec), ("clf", clf)])
+    clf = LogisticRegression(max_iter=3000, C=4.0, class_weight="balanced", random_state=SEMILLA)
+    return Pipeline([("vec", vectorizador()), ("clf", clf)])
 
 
 def evaluar(y_true, y_pred, etiquetas):
@@ -156,6 +151,14 @@ def main():
     (RAIZ / "reports").mkdir(exist_ok=True)
     joblib.dump(m_urg, RAIZ / "models" / "urgencia.joblib")
     joblib.dump(m_form, RAIZ / "models" / "formulario.joblib")
+
+    # Plataforma (para enrutar por el contenido y no solo por el apoyo que marcó el estudiante).
+    mapeo = yaml.safe_load((RAIZ / "config" / "ontology.yaml").read_text(encoding="utf-8"))["mapeo_apoyo_plataforma"]
+    m_plat = nuevo_modelo().fit(texto_formulario(train), train.apoyo_real.map(mapeo))
+    acc_plat = float((m_plat.predict(texto_formulario(test)) == test.apoyo_real.map(mapeo).values).mean())
+    resultados["plataforma_sintetico_prueba"] = round(acc_plat, 4)
+    print(f"Plataforma (texto): exactitud en prueba sintética = {acc_plat:.3f}")
+    joblib.dump(m_plat, RAIZ / "models" / "plataforma.joblib")
     (RAIZ / "reports" / "metrics.json").write_text(
         json.dumps(resultados, ensure_ascii=False, indent=2), encoding="utf-8")
     print("\nModelos guardados en models/ y métricas en reports/metrics.json")

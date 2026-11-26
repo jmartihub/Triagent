@@ -14,27 +14,24 @@ import json
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics import classification_report, confusion_matrix
 from sklearn.model_selection import train_test_split
 from sklearn.neural_network import MLPClassifier
-from sklearn.pipeline import FeatureUnion, Pipeline
+from sklearn.pipeline import Pipeline
 
 import sys
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "src"))
 
 from triage.rubric import NIVELES
+from triage.texto import vectorizador
 from triage.train import subestima_critica, texto_formulario, texto_urgencia
 SEMILLA = 42
 
 
 def construir_red_neuronal(capas: tuple = (128, 64), max_iter: int = 400) -> Pipeline:
     """Construye un pipeline con extracción de características y Red Neuronal Profunda (MLP)."""
-    vec = FeatureUnion([
-        ("palabras", TfidfVectorizer(ngram_range=(1, 2), min_df=2, sublinear_tf=True, strip_accents="unicode")),
-        ("caracteres", TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), min_df=3, sublinear_tf=True, strip_accents="unicode")),
-    ])
+    vec = vectorizador()
 
     mlp = MLPClassifier(
         hidden_layer_sizes=capas,

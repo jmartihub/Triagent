@@ -1,18 +1,23 @@
 """Evaluación comparativa del agente de triaje.
 
-Compara, sobre los mismos tickets, cuatro formas de decidir la urgencia:
+Compara, sobre los mismos tickets, seis formas de decidir la urgencia:
 - modelo_clasico: TF-IDF + Regresión Logística (models/urgencia.joblib).
 - modelo_mlp: red neuronal MLP (models/urgencia_deep.joblib).
 - reglas_solas: rúbrica aplicada a los factores según las frases de config/senales.yaml.
-- modelo_factores: rúbrica aplicada a los factores que predicen los modelos por factor.
+- modelo_factores: rúbrica aplicada al valor más probable de cada modelo por factor.
+- agente_v2: combinación determinista anterior (la frase manda; si no, el modelo) + rúbrica.
 - agente: ciclo completo percibir -> razonar -> actuar (lo que usa el dashboard), con
-  frases y modelos de factores combinados.
+  inferencia probabilística sobre los mundos de factores, FOL y decisión de costo mínimo.
 
 Conjuntos:
 - sintetico_prueba: el mismo 20 % de prueba que usan train.py y deep_model.py.
-- gold_manual: 24 tickets escritos a mano. Las reglas se ajustaron mirando estos tickets,
-  así que sirven como conjunto de desarrollo, no como medida independiente.
-- gold_holdout: tickets escritos a mano que no deben usarse para ajustar reglas ni modelos.
+- gold_manual: 24 tickets escritos a mano. Desarrollo (las frases se escribieron mirándolos).
+- gold_holdout: 80 tickets escritos a mano. Se usó como validación hasta la versión 2; en la
+  versión 3 se analizaron sus errores y se ajustaron parámetros con él: ahora es desarrollo.
+- gold_prueba: 120 tickets escritos a mano (30 por urgencia), congelados ANTES de las mejoras
+  de la versión 3 y nunca usados para ajustar. Es la medida final.
+
+Cuando el conjunto trae apoyo_real, también se mide el enrutamiento (plataforma correcta).
 
 Cuando el conjunto trae los factores etiquetados (tipo, alcance, bloquea, plazo, alternativa),
 también se mide qué tan bien los detecta la percepción.
@@ -40,7 +45,7 @@ from triage.rubric import NIVELES, Factores, urgencia  # noqa: E402
 from triage.train import SEMILLA, subestima_critica, texto_urgencia  # noqa: E402
 
 FACTORES = ("tipo", "alcance", "bloquea", "plazo", "alternativa")
-ESTRATEGIAS = ("modelo_clasico", "modelo_mlp", "reglas_solas", "modelo_factores", "agente")
+ESTRATEGIAS = ("modelo_clasico", "modelo_mlp", "reglas_solas", "modelo_factores", "agente_v2", "agente")
 FUENTES = ("frases", "modelo", "agente")
 
 
@@ -54,7 +59,7 @@ def cargar_conjuntos() -> Dict[str, pd.DataFrame]:
     df = df.drop_duplicates(subset=["asunto", "descripcion"]).reset_index(drop=True)
     _, test = train_test_split(df, test_size=0.2, stratify=df.urgencia, random_state=SEMILLA)
     conjuntos["sintetico_prueba"] = test.reset_index(drop=True)
-    for nombre in ("gold_manual", "gold_holdout"):
+    for nombre in ("gold_manual", "gold_holdout", "gold_prueba"):
         ruta = RAIZ / "data" / f"{nombre}.csv"
         if ruta.exists():
             conjuntos[nombre] = pd.read_csv(ruta).fillna("")
@@ -75,6 +80,8 @@ def evaluar_conjunto(df: pd.DataFrame, agente: AgenteTriaje, modelos: Dict[str, 
     preds: Dict[str, List[str]] = {e: [] for e in ESTRATEGIAS}
     factores_pred: Dict[str, Dict[str, List]] = {fuente: {f: [] for f in FACTORES} for fuente in FUENTES}
     formulario_pred: List[str] = []
+    plataforma_pred: List[str] = []
+    revision: List[bool] = []
 
     for nombre, modelo in modelos.items():
         preds[nombre] = [str(p) for p in modelo.predict(texto_urgencia(df))]
@@ -94,10 +101,13 @@ def evaluar_conjunto(df: pd.DataFrame, agente: AgenteTriaje, modelos: Dict[str, 
 
         preds["agente"].append(decision.urgencia_final)
         formulario_pred.append(decision.formulario_final)
+        plataforma_pred.append(decision.plataforma_id)
+        revision.append(decision.requiere_revision_humana)
+        preds["agente_v2"].append(urgencia(Factores(*(percepcion["factores_v2"][f] for f in FACTORES))))
         fuentes = {
             "frases": percepcion["factores_frases"],
             "modelo": percepcion["factores_modelo"],
-            "agente": {f: percepcion[f] for f in FACTORES},
+            "agente": decision.factores,
         }
         preds["reglas_solas"].append(urgencia(Factores(*(fuentes["frases"][f] for f in FACTORES))))
         if fuentes["modelo"]:
@@ -112,6 +122,18 @@ def evaluar_conjunto(df: pd.DataFrame, agente: AgenteTriaje, modelos: Dict[str, 
         "urgencia": {e: metricas(y, preds[e]) for e in ESTRATEGIAS if preds[e]},
         "formulario_agente": round(float(accuracy_score(df["formulario_correcto"], formulario_pred)), 4),
     }
+    resultado["revision_humana_pct"] = round(sum(revision) / len(revision), 4)
+    if revision and any(revision):
+        acierto_rev = [p == r for p, r, rev in zip(preds["agente"], y, revision) if not rev]
+        resultado["exactitud_sin_revision"] = round(sum(acierto_rev) / max(1, len(acierto_rev)), 4)
+    if "apoyo_real" in df.columns:
+        mapeo = agente.ontologia.mapeo_apoyo
+        real_plat = [mapeo.get(a) for a in df["apoyo_real"]]
+        solo_apoyo = [mapeo.get(a, "accesos_cuentas") for a in df["apoyo"]]
+        resultado["enrutamiento"] = {
+            "agente": round(sum(a == b for a, b in zip(real_plat, plataforma_pred)) / len(df), 4),
+            "solo_apoyo_elegido": round(sum(a == b for a, b in zip(real_plat, solo_apoyo)) / len(df), 4),
+        }
     if all(f in df.columns for f in FACTORES):
         resultado["factores_percepcion"] = {}
         for fuente in FUENTES:
@@ -134,6 +156,11 @@ def imprimir(resultados: Dict) -> None:
         for estrategia, m in r["urgencia"].items():
             print(f"{estrategia:16s} {m['accuracy']:9.3f} {m['macro_f1']:9.3f} {m['criticos_subestimados']:17.1%}")
         print(f"Formulario correcto (agente): {r['formulario_agente']:.3f}")
+        print(f"Revisión humana: {r['revision_humana_pct']:.1%} de los tickets"
+              + (f" · exactitud en los que no la piden: {r['exactitud_sin_revision']:.3f}" if "exactitud_sin_revision" in r else ""))
+        if "enrutamiento" in r:
+            e = r["enrutamiento"]
+            print(f"Plataforma correcta: agente {e['agente']:.3f} · solo apoyo elegido {e['solo_apoyo_elegido']:.3f}")
         if "factores_percepcion" in r:
             print("Exactitud por factor:")
             for fuente, valores in r["factores_percepcion"].items():

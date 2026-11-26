@@ -1,9 +1,9 @@
 {
   "sintetico_prueba": {
     "tipo": 1.0,
-    "alcance": 0.9608,
-    "bloquea": 0.9458,
-    "plazo": 0.9058,
-    "alternativa": 0.7798
+    "alcance": 0.9805,
+    "bloquea": 0.994,
+    "plazo": 0.969,
+    "alternativa": 0.9595
   }
 }

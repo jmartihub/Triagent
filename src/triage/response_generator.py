@@ -1,49 +1,86 @@
-"""Generador de Respuestas Preliminares para el Estudiante (Accion 3 del Agente).
+"""Respuesta preliminar para el estudiante (acción del agente).
 
-Redacta de forma sobria y profesional una respuesta con:
-- Confirmacion de recepcion y parametros de ticket.
-- Aviso formal si se corrigio el formulario de entrada.
-- Informacion del especialista asignado y politica SLA.
-- Pautas de autoservicio segun la plataforma afectada.
+Se redacta en secciones (avisos, asignación, sugerencia mientras tanto, cierre) y se entrega
+en dos formatos: texto plano (consola, pruebas) y HTML (seguimiento público en GLPI, que
+muestra el contenido como texto enriquecido).
 """
 
-from typing import Any, Dict, Optional
+from dataclasses import dataclass, field
+from html import escape
+from typing import List, Optional, Tuple
 
 
 GUIAS_AUTOSERVICIO = {
     "accesos_cuentas": (
-        "[Paso sugerido mientras te atendemos]: Si olvidaste tu contraseña o tu usuario está bloqueado, "
-        "puedes intentar el autoservicio de restablecimiento institucional en: "
-        "https://micuenta.universidad.edu.co/recuperar ingresando tu documento de identidad."
+        "Si olvidaste tu contraseña o tu usuario está bloqueado, prueba el autoservicio de "
+        "restablecimiento en https://micuenta.universidad.edu.co/recuperar con tu documento de identidad."
     ),
     "red_wifi": (
-        "[Paso sugerido mientras te atendemos]: Asegúrate de conectar tu dispositivo a la red "
-        "'WIFI-ESTUDIANTES' ingresando tu usuario institucional sin el dominio @universidad.edu.co. "
-        "Verifica también si tienes configurada una IP estática en los ajustes de red de tu equipo."
+        "Conéctate a la red 'WIFI-ESTUDIANTES' con tu usuario institucional sin el dominio "
+        "@universidad.edu.co y revisa que tu equipo no tenga una IP fija configurada."
     ),
     "teams": (
-        "[Paso sugerido mientras te atendemos]: Si la aplicación de escritorio de Teams no inicia o da error, "
-        "puedes acceder a tus clases y entregas ingresando desde el navegador en modo incógnito "
-        "a través de: https://teams.microsoft.com con tu correo institucional."
+        "Si la aplicación de Teams no inicia, entra desde el navegador en modo incógnito en "
+        "https://teams.microsoft.com con tu correo institucional."
     ),
     "banner": (
-        "[Paso sugerido mientras te atendemos]: Si el portal de Banner no carga tu horario, "
-        "te recomendamos borrar la memoria caché y cookies del navegador o intentar ingresar mediante Google Chrome / Mozilla Firefox."
+        "Si Banner no carga, borra la caché y las cookies del navegador o intenta con Chrome o Firefox."
+    ),
+    "correo": (
+        "Mientras tanto puedes entrar al correo desde https://outlook.office.com; si el buzón está lleno, "
+        "vacía la carpeta de elementos eliminados."
     ),
     "pagos_linea": (
-        "[Informacion sobre pagos]: Si tu dinero fue debitado a través de PSE pero el recibo sigue "
-        "pendiente, ten en cuenta que el sistema bancario puede tardar entre 2 y 24 horas en conciliar el pago. "
-        "Por favor ten a mano el comprobante de débito con el código CUS por si el técnico requiere verificarlo."
+        "Si el dinero se debitó por PSE pero el recibo sigue pendiente, el banco puede tardar entre 2 y 24 horas "
+        "en conciliar el pago. Ten a mano el comprobante con el código CUS."
+    ),
+    "liquidacion_matricula": (
+        "Ten a mano tu número de liquidación y, si aplica, el soporte de la beca o descuento."
     ),
     "computadores_fisicos": (
-        "[Aviso de sala]: Si te encuentras en una sala de cómputo presencial y el equipo presenta fallas de hardware, "
-        "por favor notifícalo también al monitor de sala en el mostrador para que te reubique en una estación operativa."
+        "Si estás en una sala presencial, avisa también al monitor de sala para que te reubique en un equipo operativo."
     ),
     "software_salas": (
-        "[Aviso de licencias]: Si requieres usar software especializado (AutoCAD, SPSS, MATLAB, etc.) fuera de sala, "
-        "recuerda que puedes utilizar el servicio de Sala Virtual (VDI) para conectarte remotamente a un equipo con licencia activa."
+        "Si necesitas software especializado (AutoCAD, SPSS, MATLAB) fuera de la sala, puedes usar la "
+        "Sala Virtual (VDI) para conectarte a un equipo con licencia."
+    ),
+    "sala_virtual": (
+        "Si la Sala Virtual no conecta, cierra la sesión, espera un minuto y vuelve a entrar desde el navegador."
     ),
 }
+
+
+@dataclass
+class Respuesta:
+    saludo: str
+    avisos: List[Tuple[str, str]] = field(default_factory=list)   # (título, texto)
+    asignacion: List[Tuple[str, str]] = field(default_factory=list)  # (campo, valor)
+    sugerencia: Optional[str] = None
+    cierre: str = ""
+
+    @property
+    def texto(self) -> str:
+        lineas = [self.saludo]
+        for titulo, texto in self.avisos:
+            lineas.append(f"\n{titulo}: {texto}")
+        lineas.append("\nDetalles de la asignación:")
+        lineas += [f"- {campo}: {valor}" for campo, valor in self.asignacion]
+        if self.sugerencia:
+            lineas.append(f"\nMientras te atendemos: {self.sugerencia}")
+        lineas.append(f"\n{self.cierre}")
+        return "\n".join(lineas)
+
+    @property
+    def html(self) -> str:
+        partes = [f"<p>{escape(self.saludo)}</p>"]
+        for titulo, texto in self.avisos:
+            partes.append(f"<p><strong>{escape(titulo)}.</strong> {escape(texto)}</p>")
+        filas = "".join(f"<li><strong>{escape(c)}:</strong> {escape(v)}</li>" for c, v in self.asignacion)
+        partes.append(f"<p><strong>Detalles de la asignación</strong></p><ul>{filas}</ul>")
+        if self.sugerencia:
+            partes.append(f"<p><strong>Mientras te atendemos:</strong> {escape(self.sugerencia)}</p>")
+        partes.append(f"<p>{escape(self.cierre)}</p>")
+        return "".join(partes)
 
 
 class GeneradorRespuestaPreliminar:
@@ -66,80 +103,57 @@ class GeneradorRespuestaPreliminar:
         es_incidente_masivo: bool = False,
         riesgo_seguridad_personal: bool = False,
         incidente_navegador_en_evaluacion: bool = False,
-    ) -> str:
-        lineas = []
-        lineas.append(f"Hola, hemos recibido tu solicitud con identificador #{id_ticket}.")
+    ) -> Respuesta:
+        r = Respuesta(saludo=f"Hola, recibimos tu solicitud #{id_ticket} y ya está asignada.")
 
         if riesgo_seguridad_personal:
-            lineas.append(
-                "\n[ALERTA DE SEGURIDAD PERSONAL - ACCIÓN INMEDIATA]: "
-                "Este ticket describe un posible peligro físico. No esperes el SLA ni una respuesta por este medio: "
-                "avisa ahora al monitor de sala y a una persona cercana para que te ayuden presencialmente. "
-                "Si te sientes en riesgo o estás por desmayarte, pide que llamen al servicio local de emergencias. "
-                "No fuerces la mano ni manipules el equipo."
-            )
-
+            r.avisos.append((
+                "Atención inmediata",
+                "Describes un posible peligro físico. No esperes una respuesta por este medio: avisa ahora al "
+                "monitor de sala y a una persona cercana para que te ayuden presencialmente. Si te sientes en "
+                "riesgo, pide que llamen al servicio local de emergencias. No fuerces ni manipules el equipo.",
+            ))
         if incidente_navegador_en_evaluacion:
-            lineas.append(
-                "\n[Evaluación en curso]: Avisa ahora al docente o supervisor para que deje constancia "
-                "de la interrupción y te indique cómo continuar. No ingreses credenciales ni descargues "
-                "archivos desde esa página."
-            )
-
-        # Notificación de incidente masivo conocido
+            r.avisos.append((
+                "Evaluación en curso",
+                "Avisa ahora al docente o supervisor para que deje constancia de la interrupción y te indique cómo "
+                "continuar. No ingreses credenciales ni descargues archivos desde esa página.",
+            ))
         if es_incidente_masivo:
-            lineas.append(
-                "\n[Aviso de Evento General]: Nuestro sistema de monitoreo ha identificado reportes "
-                "concurrentes relacionados con una interrupción similar en este momento. "
-                "Tu caso ha sido vinculado al reporte general del incidente para atención prioritaria."
-            )
-
-        # Notificación de duplicado
+            r.avisos.append((
+                "Falla general",
+                "Detectamos varios reportes de la misma falla en este momento. Tu caso quedó vinculado al "
+                "incidente general, que se atiende con prioridad.",
+            ))
         if es_duplicado and id_ticket_original:
-            lineas.append(
-                f"\n[Nota de seguimiento]: Se identificó una solicitud abierta previa (#{id_ticket_original}) "
-                f"relacionada con este requerimiento. Ambos casos han sido asociados en el expediente."
-            )
-
-        # Advertencia amigable de corrección de formulario
+            r.avisos.append((
+                "Solicitud relacionada",
+                f"Encontramos una solicitud abierta parecida (#{id_ticket_original}); ambas quedaron vinculadas.",
+            ))
         if hubo_reenrutamiento and formulario_elegido != formulario_correcto:
-            lineas.append(
-                f"\n[Ajuste de Categoria]: Al crear la solicitud seleccionaste el formulario "
-                f"'{formulario_elegido}', pero por la naturaleza técnica del caso corresponde a '{formulario_correcto}'. "
-                f"Para agilizar tu atención, el sistema ha corregido la categoría y derivado el caso al equipo responsable."
-            )
+            r.avisos.append((
+                "Ajuste de categoría",
+                f"Elegiste el formulario «{formulario_elegido}», pero por el contenido corresponde a "
+                f"«{formulario_correcto}». Lo corregimos y enviamos el caso al equipo responsable.",
+            ))
 
-        # Datos de triaje y asignación
-        lineas.append(
-            f"\n[Detalles de Asignacion]:\n"
-            f"- Urgencia asignada: {urgencia}\n"
-            f"- Area tecnica: {grupo_nombre}\n"
-            f"- Especialista asignado: {tecnico_nombre}\n"
-            f"- Tiempo maximo de atencion (SLA): {horas_sla} horas"
-        )
-
+        r.asignacion = [
+            ("Urgencia", urgencia),
+            ("Área", grupo_nombre),
+            ("Especialista", tecnico_nombre),
+            ("Tiempo máximo de solución", f"{horas_sla:g} horas"),
+        ]
         if horas_estimadas:
-            lineas.append(f"- Tiempo estimado segun cola actual: ~{horas_estimadas} horas")
+            r.asignacion.append(("Tiempo estimado con la cola actual", f"~{horas_estimadas:g} horas"))
 
-        # Recomendación de autoservicio
-        guia = GUIAS_AUTOSERVICIO.get(plataforma_id)
-        if guia and not riesgo_seguridad_personal and not incidente_navegador_en_evaluacion:
-            lineas.append(f"\n{guia}")
+        if not riesgo_seguridad_personal and not incidente_navegador_en_evaluacion:
+            r.sugerencia = GUIAS_AUTOSERVICIO.get(plataforma_id)
 
         if riesgo_seguridad_personal:
-            lineas.append(
-                "\nLa atención por este ticket no sustituye la ayuda presencial inmediata. "
-                "Mesa de Ayuda de Tecnologías de la Información."
-            )
+            r.cierre = "Esta respuesta no sustituye la ayuda presencial inmediata. Mesa de Ayuda TI."
         elif incidente_navegador_en_evaluacion:
-            lineas.append(
-                "\nEl equipo de TI también revisará el ticket; no esperes esa respuesta para avisar "
-                "al docente o supervisor. Mesa de Ayuda de Tecnologías de la Información."
-            )
+            r.cierre = ("El equipo de TI también revisará el caso; no esperes esa respuesta para avisar al docente. "
+                        "Mesa de Ayuda TI.")
         else:
-            lineas.append(
-                "\nEl especialista asignado revisará tu caso y te responderá por este medio. "
-                "Mesa de Ayuda de Tecnologías de la Información."
-            )
-
-        return "\n".join(lineas)
+            r.cierre = "El especialista revisará tu caso y te responderá por este medio. Mesa de Ayuda TI."
+        return r

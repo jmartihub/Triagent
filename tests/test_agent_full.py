@@ -28,7 +28,7 @@ def test_ciclo_completo_agente():
     assert "Carolina Gómez" in decision.tecnico_asignado
     assert decision.tiempo_sla_horas == 2.0
     assert len(decision.respuesta_preliminar) > 50
-    assert decision.seguridad_ml_activada is True  # Rescatado por la red de seguridad FOL
+    assert "FOL-R05" in decision.reglas_disparadas  # La regla de falla crítica individual lo demuestra
     print("[OK] Ciclo completo del agente: Inferencia, enrutamiento y respuesta preliminar correctos")
 
 
@@ -48,7 +48,7 @@ def test_deteccion_formulario_erroneo():
     assert decision.hubo_cambio_formulario is True
     assert decision.formulario_final == "Procesos de Pago"
     assert "Gestión Financiera" in decision.grupo_asignado
-    assert "Ajuste de Categoria" in decision.respuesta_preliminar
+    assert "Ajuste de categoría" in decision.respuesta_preliminar
     print("[OK] Detección y corrección de formulario erróneo correcta")
 
 

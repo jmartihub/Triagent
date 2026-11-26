@@ -2,11 +2,18 @@
 
 Cada ticket tiene los campos que ve el agente (formulario elegido, apoyo elegido,
 asunto, descripción, adjunto) y las etiquetas (urgencia por rúbrica, formulario
-correcto). Se añade ruido para que no sea trivial: pistas omitidas, errores de
+correcto, factores). Se añade ruido para que no sea trivial: pistas omitidas, errores de
 tipeo, registro informal, formulario equivocado y ruido de etiqueta.
 
+Coherencia texto-etiqueta (versión 3):
+- El factor "bloquea" depende del síntoma: un síntoma bloqueante ("no me deja entrar")
+  casi siempre bloquea, y cuando no, el texto lo dice explícitamente ("igual pude entrar").
+- Las consultas (dudas) son siempre individuales y no bloquean.
+- Las frases de los factores se arman con piezas combinables (banks.py), con negaciones
+  ("no tengo otro computador") y plazos en lenguaje libre ("hoy a las 6 cierra...").
+
 Aun así es texto fabricado por plantillas: las métricas sobre estos datos son
-optimistas. Úsense junto con el conjunto escrito a mano (data/gold_manual.csv).
+optimistas. Úsense junto con los conjuntos escritos a mano (data/gold_*.csv).
 """
 
 import csv
@@ -17,9 +24,9 @@ from pathlib import Path
 
 import yaml
 
-from .banks import (ALCANCE, ALTERNATIVA, BLOQUEO, CIERRES, DIAS, EVENTOS, FT, HORAS,
-                    INTROS_DUDA, INTROS_FALLA, P_URGENTE, PLAZO, PP, SC, SINTOMAS, SM,
-                    TRAMITES)
+from .banks import (ACCIONES, ALCANCE, ALTERNATIVA, BLOQUEO, CIERRES, DIAS, EVENTOS, FT, GRUPOS,
+                    GRUPOS_INSTITUCIONALES, HORAS, INTROS_DUDA, INTROS_FALLA, P_URGENTE, PLAZO,
+                    PP, RECURSOS, RESUELTO, SC, SINTOMAS, SM, TRAMITES, TRAMITES_INF)
 from .rubric import Factores, desplazar, urgencia
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -34,7 +41,9 @@ CONFUSIONES = {
 PESO_FORMULARIO = {FT: 0.50, SC: 0.20, PP: 0.15, SM: 0.15}
 P_MAL_FORMULARIO = 0.12
 P_APOYO_OTRA = 0.15
+P_APOYO_EQUIVOCADO = 0.06   # elige otro apoyo del mismo formulario
 P_RUIDO_ETIQUETA = 0.05
+P_RESUELTO = 0.03
 
 COLUMNAS = [
     "id", "fecha_apertura", "formulario_elegido", "apoyo", "asunto", "descripcion",
@@ -50,18 +59,29 @@ def cargar_apoyos():
 
 
 def sortear_factores(rng):
+    """Sortea los factores y la gravedad del síntoma ("bloqueante" o "parcial")."""
     tipo = "duda" if rng.random() < 0.25 else "falla"
-    alcance = "individual" if tipo == "duda" else rng.choices(
-        ["individual", "grupo", "institucional"], [0.82, 0.10, 0.08])[0]
-    bloquea = tipo == "falla" and rng.random() < 0.55
-    plazo = rng.choices(["inmediato", "cercano", "ninguno"], [0.12, 0.25, 0.63])[0]
-    alternativa = rng.random() < 0.35
-    return Factores(tipo, alcance, bloquea, plazo, alternativa)
+    plazo = rng.choices(["inmediato", "cercano", "ninguno"], [0.16, 0.26, 0.58])[0]
+    if tipo == "duda":
+        return Factores(tipo, "individual", False, plazo, False), "duda"
+    alcance = rng.choices(["individual", "grupo", "institucional"], [0.80, 0.12, 0.08])[0]
+    gravedad = "bloqueante" if rng.random() < 0.6 else "parcial"
+    # El síntoma manda casi siempre; la excepción se explicita en el texto.
+    bloquea = (rng.random() < 0.9) if gravedad == "bloqueante" else (rng.random() < 0.08)
+    alternativa = rng.random() < (0.35 if bloquea else 0.2)
+    return Factores(tipo, alcance, bloquea, plazo, alternativa), gravedad
+
+
+def mayuscula(texto):
+    return texto[:1].upper() + texto[1:]
 
 
 def rellenar(frase, rng):
-    """Sustituye los marcadores de las pistas ({n}, {h}, {evento}...) por valores al azar."""
+    """Sustituye los marcadores de las piezas ({n}, {h}, {evento}...) por valores al azar."""
+    if "{" not in frase:
+        return frase
     evento, tramite = rng.choice(EVENTOS), rng.choice(TRAMITES)
+    grupo, institucion = rng.choice(GRUPOS), rng.choice(GRUPOS_INSTITUCIONALES)
     valores = {
         "n": str(rng.choice([5, 10, 15, 20, 25, 30, 40, 45])),
         "h": rng.choice(HORAS),
@@ -69,54 +89,61 @@ def rellenar(frase, rng):
         "dia": rng.choice(DIAS),
         "evento": evento, "Evento": mayuscula(evento),
         "tramite": tramite, "Tramite": mayuscula(tramite),
+        "tramite_inf": rng.choice(TRAMITES_INF),
+        "recurso": rng.choice(RECURSOS),
+        "grupo": grupo, "Grupo": mayuscula(grupo),
+        "institucion": institucion, "Institucion": mayuscula(institucion),
+        "accion": rng.choice(ACCIONES),
     }
-    return frase.format(**valores) if "{" in frase else frase
+    return frase.format(**valores)
 
 
-def frases_de_factores(f, rng):
+def frases_de_factores(f, gravedad, rng):
     """Frases que revelan los factores; cada pista se omite a veces (ambigüedad real)."""
     frases = []
-    if f.alcance != "individual" and rng.random() < 0.85:
+    if f.alcance != "individual" and rng.random() < 0.9:
         frases.append(rng.choice(ALCANCE[f.alcance]))
+    elif f.alcance == "individual" and f.tipo == "falla" and rng.random() < 0.12:
+        frases.append(rng.choice(ALCANCE["individual"]))
     if f.tipo == "falla":
-        if f.bloquea and rng.random() < 0.85:
-            frases.append(rng.choice(BLOQUEO[True]))
-        elif not f.bloquea and rng.random() < 0.25:
-            frases.append(rng.choice(BLOQUEO[False]))
-        if f.alternativa and rng.random() < 0.70:
+        # El síntoma ya revela el bloqueo; la frase lo refuerza o, si contradice al
+        # síntoma, se incluye siempre para que el texto sea coherente con la etiqueta.
+        contradice = (gravedad == "bloqueante") != f.bloquea
+        if contradice or rng.random() < 0.45:
+            frases.append(rng.choice(BLOQUEO[f.bloquea]))
+        if f.alternativa and rng.random() < 0.85:
             frases.append(rng.choice(ALTERNATIVA[True]))
-        elif not f.alternativa and f.bloquea and rng.random() < 0.35:
+        elif not f.alternativa and f.bloquea and rng.random() < 0.5:
             frases.append(rng.choice(ALTERNATIVA[False]))
-    if f.plazo != "ninguno" and rng.random() < 0.85:
+    if f.plazo != "ninguno" and rng.random() < 0.92:
         frases.append(rng.choice(PLAZO[f.plazo]))
     elif f.plazo == "ninguno" and rng.random() < 0.15:
         frases.append(rng.choice(PLAZO["ninguno"]))
     rng.shuffle(frases)
-    return [rellenar(frase, rng) for frase in frases]
+    return [mayuscula(rellenar(frase, rng)) for frase in frases]
 
 
-def mayuscula(texto):
-    return texto[:1].upper() + texto[1:]
-
-
-def construir_descripcion(sintoma, f, rng):
+def construir_descripcion(sintoma, f, gravedad, rng, resuelto=False):
     intros = INTROS_FALLA if f.tipo == "falla" else INTROS_DUDA
     primera = mayuscula(rng.choice(intros) + sintoma)
     if not primera.endswith((".", "?")):
-        primera += "?" if f.tipo == "duda" and rng.random() < 0.5 else "."
-    partes = [primera] + frases_de_factores(f, rng)
+        primera += "?" if f.tipo == "duda" and rng.random() < 0.6 else "."
+    if resuelto:
+        partes = [primera, rng.choice(RESUELTO)]
+    else:
+        partes = [primera] + frases_de_factores(f, gravedad, rng)
     cierre = rng.choice(CIERRES)
     if cierre:
         partes.append(cierre)
     return " ".join(partes)
 
 
-def construir_asunto(apoyo_real, sintoma, f, nivel, rng):
+def construir_asunto(apoyo_real, f, nivel, rng):
     # Asuntos cortos, como el real ("Portal Banner"): casi no informan; la descripción sí.
     opciones = [apoyo_real, apoyo_real, f"Problema con {apoyo_real}",
                 "Solicitud de apoyo", "Ayuda por favor"]
     if f.tipo == "falla":
-        opciones += [f"Error en {apoyo_real}", "Problema técnico"]
+        opciones += [f"Error en {apoyo_real}", "Problema técnico", f"{apoyo_real} no funciona"]
     else:
         opciones += [f"Consulta {apoyo_real}", "Consulta", "Pregunta"]
     asunto = mayuscula(rng.choice(opciones))
@@ -133,7 +160,7 @@ def degradar(texto, rng):
     """Ruido de escritura: sin tildes, minúsculas, typos, sin puntuación."""
     if rng.random() < 0.30:
         texto = quitar_tildes(texto)
-    if rng.random() < 0.25:
+    if rng.random() < 0.30:
         texto = texto.lower()
     if rng.random() < 0.20:
         letras = list(texto)
@@ -150,7 +177,7 @@ def degradar(texto, rng):
     return texto
 
 
-def generar(n=6000, semilla=42):
+def generar(n=10000, semilla=42):
     rng = random.Random(semilla)
     apoyos_por_form = cargar_apoyos()
     claves_por_form = {
@@ -161,9 +188,13 @@ def generar(n=6000, semilla=42):
     for i in range(1, n + 1):
         form_correcto = rng.choices(list(PESO_FORMULARIO), list(PESO_FORMULARIO.values()))[0]
         apoyo_real = rng.choice(claves_por_form[form_correcto])
-        f = sortear_factores(rng)
+        f, gravedad = sortear_factores(rng)
+        resuelto = f.tipo == "falla" and rng.random() < P_RESUELTO
+        if resuelto:
+            f = Factores("falla", "individual", False, "ninguno", False)
+            gravedad = "bloqueante"
         nivel = urgencia(f)
-        sintoma = rng.choice(SINTOMAS[(form_correcto, apoyo_real)][f.tipo])
+        sintoma = rng.choice(SINTOMAS[(form_correcto, apoyo_real)][gravedad])
 
         # Formulario y apoyo que el estudiante terminó eligiendo.
         if rng.random() < P_MAL_FORMULARIO:
@@ -172,11 +203,14 @@ def generar(n=6000, semilla=42):
         else:
             form_elegido = form_correcto
             apoyo = apoyo_real
-            if "Otra" in apoyos_por_form[form_elegido] and rng.random() < P_APOYO_OTRA:
+            r = rng.random()
+            if "Otra" in apoyos_por_form[form_elegido] and r < P_APOYO_OTRA:
                 apoyo = "Otra"
+            elif r < P_APOYO_OTRA + P_APOYO_EQUIVOCADO:
+                apoyo = rng.choice(apoyos_por_form[form_elegido])
 
-        descripcion = degradar(construir_descripcion(sintoma, f, rng), rng)
-        asunto = degradar(construir_asunto(apoyo_real, sintoma, f, nivel, rng), rng)
+        descripcion = degradar(construir_descripcion(sintoma, f, gravedad, rng, resuelto), rng)
+        asunto = degradar(construir_asunto(apoyo_real, f, nivel, rng), rng)
         if rng.random() < P_RUIDO_ETIQUETA:
             nivel = desplazar(nivel, rng.choice([-1, 1]))
 
@@ -210,7 +244,7 @@ def guardar(filas, ruta):
         w.writerows(filas)
 
 
-def main(n=6000, semilla=42):
+def main(n=10000, semilla=42):
     filas = generar(n, semilla)
     ruta = RAIZ / "data" / "tickets_sinteticos.csv"
     guardar(filas, ruta)

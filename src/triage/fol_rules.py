@@ -356,12 +356,11 @@ class MotorInferenciaFOL:
             revision_humana = True
             seguridad_activada = True
             motivo_seguridad = (
-                f"Confianza probabilística ({confianza_ml:.2f}) inferior al umbral de seguridad "
-                f"({self.umbral_confianza:.2f}). Se retiene en urgencia conservadora 'Media' "
-                f"y se solicita confirmación al técnico humano."
+                f"Probabilidad de la urgencia ({confianza_ml:.2f}) inferior al umbral de seguridad "
+                f"({self.umbral_confianza:.2f}): se solicita confirmación al técnico humano."
             )
             trazabilidad.append(
-                f"[SEGURIDAD] ConfianzaBaja({t}) → RevisionHumana({t}) ∧ UrgenciaDefecto({t}, Media)"
+                f"[SEGURIDAD] ConfianzaBaja({t}) → RevisionHumana({t})"
             )
 
         # Proceso de inferencia hacia adelante (Forward Chaining)

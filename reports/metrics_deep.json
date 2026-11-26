@@ -1,59 +1,59 @@
 {
   "sintetico_prueba": {
     "urgencia": {
-      "n": 1199,
-      "accuracy": 0.7473,
-      "macro_f1": 0.6803,
+      "n": 2000,
+      "accuracy": 0.8295,
+      "macro_f1": 0.7946,
       "por_clase": {
         "Baja": {
-          "precision": 0.8112,
-          "recall": 0.881,
-          "f1-score": 0.8447,
-          "support": 395
+          "precision": 0.9045,
+          "recall": 0.9347,
+          "f1-score": 0.9193,
+          "support": 628
         },
         "Media": {
-          "precision": 0.7421,
-          "recall": 0.7,
-          "f1-score": 0.7204,
-          "support": 370
+          "precision": 0.8472,
+          "recall": 0.8048,
+          "f1-score": 0.8255,
+          "support": 620
         },
         "Alta": {
-          "precision": 0.688,
-          "recall": 0.7679,
-          "f1-score": 0.7257,
-          "support": 336
+          "precision": 0.7413,
+          "recall": 0.8363,
+          "f1-score": 0.786,
+          "support": 562
         },
         "Crítica": {
-          "precision": 0.6739,
-          "recall": 0.3163,
-          "f1-score": 0.4306,
-          "support": 98
+          "precision": 0.8047,
+          "recall": 0.5421,
+          "f1-score": 0.6478,
+          "support": 190
         }
       },
       "matriz": [
         [
-          348,
-          42,
-          5,
+          587,
+          33,
+          8,
           0
         ],
         [
-          59,
-          259,
-          52,
-          0
+          49,
+          499,
+          71,
+          1
         ],
         [
-          21,
-          42,
-          258,
-          15
+          13,
+          55,
+          470,
+          24
         ],
         [
-          1,
-          6,
-          60,
-          31
+          0,
+          2,
+          85,
+          103
         ]
       ],
       "etiquetas": [
@@ -62,10 +62,10 @@
         "Alta",
         "Crítica"
       ],
-      "subestima_critica": 0.0714
+      "subestima_critica": 0.0105
     },
     "formulario_correcto": {
-      "n": 1199,
+      "n": 2000,
       "accuracy": 1.0,
       "macro_f1": 1.0,
       "por_clase": {
@@ -73,51 +73,51 @@
           "precision": 1.0,
           "recall": 1.0,
           "f1-score": 1.0,
-          "support": 608
+          "support": 1043
         },
         "Procesos de Pago": {
           "precision": 1.0,
           "recall": 1.0,
           "f1-score": 1.0,
-          "support": 164
+          "support": 265
         },
         "Salas de Cómputo": {
           "precision": 1.0,
           "recall": 1.0,
           "f1-score": 1.0,
-          "support": 233
+          "support": 391
         },
         "Soporte Durante Matrícula Académica": {
           "precision": 1.0,
           "recall": 1.0,
           "f1-score": 1.0,
-          "support": 194
+          "support": 301
         }
       },
       "matriz": [
         [
-          608,
+          1043,
           0,
           0,
           0
         ],
         [
           0,
-          164,
+          265,
           0,
           0
         ],
         [
           0,
           0,
-          233,
+          391,
           0
         ],
         [
           0,
           0,
           0,
-          194
+          301
         ]
       ],
       "etiquetas": [
@@ -131,25 +131,25 @@
   "gold_manual": {
     "urgencia": {
       "n": 24,
-      "accuracy": 0.5833,
-      "macro_f1": 0.5714,
+      "accuracy": 0.6667,
+      "macro_f1": 0.6602,
       "por_clase": {
         "Baja": {
-          "precision": 0.625,
+          "precision": 1.0,
           "recall": 0.8333,
-          "f1-score": 0.7143,
+          "f1-score": 0.9091,
           "support": 6
         },
         "Media": {
-          "precision": 0.5,
+          "precision": 0.75,
           "recall": 0.5,
-          "f1-score": 0.5,
+          "f1-score": 0.6,
           "support": 6
         },
         "Alta": {
-          "precision": 0.5,
-          "recall": 0.6667,
-          "f1-score": 0.5714,
+          "precision": 0.4615,
+          "recall": 1.0,
+          "f1-score": 0.6316,
           "support": 6
         },
         "Crítica": {
@@ -167,21 +167,21 @@
           0
         ],
         [
-          2,
+          0,
           3,
-          1,
-          0
-        ],
-        [
-          1,
-          1,
-          4,
+          3,
           0
         ],
         [
           0,
-          1,
-          3,
+          0,
+          6,
+          0
+        ],
+        [
+          0,
+          0,
+          4,
           2
         ]
       ],
@@ -191,23 +191,23 @@
         "Alta",
         "Crítica"
       ],
-      "subestima_critica": 0.1667
+      "subestima_critica": 0.0
     },
     "formulario_correcto": {
       "n": 24,
       "accuracy": 0.9583,
-      "macro_f1": 0.9557,
+      "macro_f1": 0.9407,
       "por_clase": {
         "Fallas Técnicas TIC": {
-          "precision": 0.9333,
-          "recall": 1.0,
-          "f1-score": 0.9655,
+          "precision": 1.0,
+          "recall": 0.9286,
+          "f1-score": 0.963,
           "support": 14
         },
         "Procesos de Pago": {
           "precision": 1.0,
-          "recall": 0.75,
-          "f1-score": 0.8571,
+          "recall": 1.0,
+          "f1-score": 1.0,
           "support": 4
         },
         "Salas de Cómputo": {
@@ -217,22 +217,22 @@
           "support": 4
         },
         "Soporte Durante Matrícula Académica": {
-          "precision": 1.0,
+          "precision": 0.6667,
           "recall": 1.0,
-          "f1-score": 1.0,
+          "f1-score": 0.8,
           "support": 2
         }
       },
       "matriz": [
         [
-          14,
+          13,
           0,
           0,
-          0
+          1
         ],
         [
-          1,
-          3,
+          0,
+          4,
           0,
           0
         ],

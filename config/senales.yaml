@@ -1,5 +1,6 @@
 # Señales léxicas que usa la percepción del agente (src/triage/agent.py).
-# Cada lista contiene frases que se buscan como subcadenas en "asunto + descripción".
+# Cada lista contiene frases que se buscan como palabras completas en "asunto + descripción"
+# ("como" no coincide dentro de "incómodo").
 # El texto del ticket se normaliza sin tildes y en minúsculas antes de buscar, y las
 # frases de este archivo se normalizan igual al cargarlas: pueden escribirse con o sin tildes.
 # Al agregar frases, vuelve a ejecutar tests/test_priority_cases.py.
@@ -65,7 +66,6 @@ consulta:
 - instrucciones
 - tutorial
 - guia
-- se puede
 - no se si
 - solo quiero confirmar
 - quiero confirmar
@@ -298,8 +298,6 @@ plazo_cercano:
 - en cinco dias
 - en 5 dias
 - en 72 horas
-- mas adelante
-- proximo semestre
 
 navegador:
 - navegador

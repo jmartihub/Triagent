@@ -75,42 +75,106 @@ grupos_soporte:
     descripcion: "Atención de pagos en línea, liquidaciones, descuentos y bloqueos financieros."
     escalamiento: "direccion_financiera"
 
+# Técnicos de la mesa de ayuda. "login" es el usuario que se crea en GLPI con
+# `python main.py glpi-setup`; el agente asigna los tickets a ese usuario en GLPI.
+# nivel: 1 = soporte general, 2 = especialista (atiende primero Alta y Crítica).
 tecnicos:
   - id: "TEC_01"
     nombre: "Andrés Morales"
+    login: "andres.morales"
     grupo: "infraestructura_redes"
     rol: "Administrador de Redes y Telecomunicaciones"
     especialidades: ["red_wifi", "correo", "accesos_cuentas"]
     nivel: 2
     correo: "andres.morales@universidad.edu.co"
+  - id: "TEC_06"
+    nombre: "Sofía Vargas"
+    login: "sofia.vargas"
+    grupo: "infraestructura_redes"
+    rol: "Analista de Identidad y Accesos"
+    especialidades: ["accesos_cuentas", "correo"]
+    nivel: 2
+    correo: "sofia.vargas@universidad.edu.co"
+  - id: "TEC_07"
+    nombre: "Camilo Ruiz"
+    login: "camilo.ruiz"
+    grupo: "infraestructura_redes"
+    rol: "Técnico de Conectividad"
+    especialidades: ["red_wifi"]
+    nivel: 1
+    correo: "camilo.ruiz@universidad.edu.co"
   - id: "TEC_02"
     nombre: "Carolina Gómez"
+    login: "carolina.gomez"
     grupo: "sistemas_academicos"
     rol: "Especialista en Banner y Aulas Virtuales"
     especialidades: ["banner", "teams", "matricula_academica"]
     nivel: 2
     correo: "carolina.gomez@universidad.edu.co"
+  - id: "TEC_08"
+    nombre: "Julián Rojas"
+    login: "julian.rojas"
+    grupo: "sistemas_academicos"
+    rol: "Soporte de Plataformas de Clase (Teams)"
+    especialidades: ["teams"]
+    nivel: 1
+    correo: "julian.rojas@universidad.edu.co"
+  - id: "TEC_09"
+    nombre: "Mariana Ortiz"
+    login: "mariana.ortiz"
+    grupo: "sistemas_academicos"
+    rol: "Analista de Registro Académico (Banner)"
+    especialidades: ["banner", "matricula_academica"]
+    nivel: 2
+    correo: "mariana.ortiz@universidad.edu.co"
   - id: "TEC_03"
     nombre: "David Herrera"
+    login: "david.herrera"
     grupo: "soporte_salas_hardware"
     rol: "Técnico de Laboratorios y Equipos"
     especialidades: ["software_salas", "computadores_fisicos", "sala_virtual"]
     nivel: 1
     correo: "david.herrera@universidad.edu.co"
+  - id: "TEC_10"
+    nombre: "Natalia Pérez"
+    login: "natalia.perez"
+    grupo: "soporte_salas_hardware"
+    rol: "Especialista en Virtualización y Licencias"
+    especialidades: ["sala_virtual", "software_salas"]
+    nivel: 2
+    correo: "natalia.perez@universidad.edu.co"
   - id: "TEC_04"
     nombre: "Elena Rivas"
+    login: "elena.rivas"
     grupo: "tesoreria_pagos"
     rol: "Analista de Facturación y Recaudos"
     especialidades: ["pagos_linea", "liquidacion_matricula", "matricula_financiera"]
     nivel: 2
     correo: "elena.rivas@universidad.edu.co"
+  - id: "TEC_11"
+    nombre: "Ricardo Suárez"
+    login: "ricardo.suarez"
+    grupo: "tesoreria_pagos"
+    rol: "Auxiliar de Pagos en Línea"
+    especialidades: ["pagos_linea"]
+    nivel: 1
+    correo: "ricardo.suarez@universidad.edu.co"
   - id: "TEC_05"
     nombre: "Felipe Caicedo"
+    login: "felipe.caicedo"
     grupo: "mesa_ayuda_nivel_1"
     rol: "Operador de Mesa de Ayuda"
     especialidades: ["dudas_generales", "orientacion"]
     nivel: 1
     correo: "felipe.caicedo@universidad.edu.co"
+  - id: "TEC_12"
+    nombre: "Laura Méndez"
+    login: "laura.mendez"
+    grupo: "mesa_ayuda_nivel_1"
+    rol: "Operadora de Mesa de Ayuda"
+    especialidades: ["dudas_generales", "orientacion"]
+    nivel: 1
+    correo: "laura.mendez@universidad.edu.co"
 
 politicas_sla:
   Crítica:

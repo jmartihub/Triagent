@@ -17,6 +17,13 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 
+PALABRAS_VACIAS = {
+    "el", "la", "los", "las", "de", "del", "en", "y", "a", "al", "no", "se", "me", "mi", "con",
+    "por", "para", "un", "una", "que", "es", "lo", "le", "nos", "todo", "todos", "hay", "ni", "sin",
+    "fallas", "tecnicas", "tic", "somos", "estamos", "esta", "para", "pero",
+}
+
+
 @dataclass
 class ResultadoClustering:
     es_duplicado: bool
@@ -27,6 +34,7 @@ class ResultadoClustering:
     tamano_cluster_masivo: int
     palabras_clave_cluster: List[str]
     alerta_emitida: Optional[str]
+    miembros_incidente: List[str] = field(default_factory=list)
 
 
 class DetectorIncidentesNoSupervisado:
@@ -126,6 +134,7 @@ class DetectorIncidentesNoSupervisado:
         tamano_cluster = 1
         top_palabras: List[str] = []
         alerta = None
+        miembros: List[str] = []
 
         if cluster_nuevo != -1:  # -1 es ruido en DBSCAN
             miembros_idx = np.nonzero(etiquetas == cluster_nuevo)[0]
@@ -141,11 +150,14 @@ class DetectorIncidentesNoSupervisado:
             if tamano_cluster >= self.min_muestras_masivo and es_falla and fallas_en_cluster >= self.min_muestras_masivo:
                 es_incidente_masivo = True
                 id_incidente_masivo = f"INC_MASIVO_{tickets_ventana[miembros_idx[0]]['id']}"
+                miembros = [str(tickets_ventana[i].get('id')) for i in miembros_idx]
 
                 # Extraer palabras clave más salientes del cluster (centroide TF-IDF)
                 centroide = np.asarray(matriz_tfidf[miembros_idx].mean(axis=0)).ravel()
-                top_indices = centroide.argsort()[::-1][:5]
-                top_palabras = [str(vocab[i]) for i in top_indices if centroide[i] > 0]
+                top_palabras = [
+                    str(vocab[i]) for i in centroide.argsort()[::-1]
+                    if centroide[i] > 0 and not any(p in PALABRAS_VACIAS or len(p) < 3 for p in str(vocab[i]).split())
+                ][:5]
 
                 alerta = (
                     f"ALERTA DE INCIDENTE MASIVO DETECTADO (DBSCAN): "
@@ -163,4 +175,5 @@ class DetectorIncidentesNoSupervisado:
             tamano_cluster_masivo=tamano_cluster,
             palabras_clave_cluster=top_palabras,
             alerta_emitida=alerta,
+            miembros_incidente=miembros,
         )

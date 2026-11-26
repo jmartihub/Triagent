@@ -114,8 +114,8 @@ def test_peligro_fisico_es_critico_aunque_sea_duplicado():
     assert duplicado.requiere_revision_humana is True
     assert duplicado.seguridad_ml_activada is True
     assert any("[SEGURIDAD PERSONAL]" in linea for linea in duplicado.justificacion_fol)
-    assert "No esperes el SLA" in duplicado.respuesta_preliminar
-    assert "No fuerces la mano" in duplicado.respuesta_preliminar
+    assert "No esperes una respuesta por este medio" in duplicado.respuesta_preliminar
+    assert "No fuerces ni manipules el equipo" in duplicado.respuesta_preliminar
     assert "reubique" not in duplicado.respuesta_preliminar
 
 

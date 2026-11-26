@@ -302,7 +302,7 @@ Enlaces directos: `#ticket/ID` abre el detalle y `#nuevo/ID` muestra la decisió
 2. Activa la API legacy (**Configuración → General → API**), o con la consola: `php bin/console config:set enable_api 1` y `config:set enable_api_login_credentials 1`.
 3. Permite al cliente API la IP de origen. Con Docker en Windows, las peticiones llegan desde la IP del puente de Docker, no desde 127.0.0.1.
 4. Crea `.env` a partir de `.env.example`: con `GLPI_USER`/`GLPI_PASSWORD` (por defecto `glpi`/`glpi`) o con `GLPI_USER_TOKEN` y `GLPI_APP_TOKEN`.
-5. `python main.py glpi-demo` crea los 5 grupos, los 12 técnicos (contraseña inicial `Triagent2026!`), las 10 categorías y el solicitante `estudiante.tooli`, y procesa 12 casos de ejemplo.
+5. `python main.py glpi-demo` crea los 5 grupos, los 12 técnicos (clave inicial: `TRIAGENT_CLAVE_TECNICOS` del `.env` o una aleatoria que se muestra al crearlos), las 10 categorías y el solicitante `estudiante.tooli`, y procesa 12 casos de ejemplo.
 
 ### Qué escribe el agente en GLPI
 

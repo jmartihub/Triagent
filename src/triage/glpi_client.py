@@ -320,13 +320,13 @@ class ClienteGLPI:
         return self.crear_item(tipo, {"name": nombre, **datos})
 
     def asegurar_usuario(self, login: str, nombre: str, apellido: str, correo: str,
-                         perfil: int = PERFIL_TECNICO, password: str = "Triagent2026!") -> int:
+                         clave: str, perfil: int = PERFIL_TECNICO) -> int:
         existente = self.buscar_por_nombre("User", login)
         if existente:
             return int(existente["id"])
         return self.crear_item("User", {
             "name": login, "firstname": nombre, "realname": apellido,
-            "password": password, "password2": password, "_useremails": [correo],
+            "password": clave, "password2": clave, "_useremails": [correo],
             "_profiles_id": perfil, "_entities_id": 0, "_is_recursive": 1,
         })
 

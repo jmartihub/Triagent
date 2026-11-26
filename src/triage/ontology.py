@@ -210,7 +210,7 @@ class OntologiaTI:
             tecnico_login=tecnico.get("login", ""),
             tecnico_rol=tecnico.get("rol", ""),
             tecnico_nivel=tecnico.get("nivel", 1),
-            carga_tecnico=(carga or {}).get(tecnico["id"]) if carga else None,
+            carga_tecnico=carga.get(tecnico["id"]) if carga else None,
             fuente_plataforma=plataforma["fuente"],
             confianza_plataforma=plataforma["confianza"],
             motivos_tecnico=tecnico["motivos"],

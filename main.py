@@ -153,7 +153,9 @@ def preparar_glpi(sembrar=False):
         print(f"  + {creado}")
     if not catalogo.creados:
         print("  (ya existía todo; no se creó nada)")
-    print("Contraseña inicial de los técnicos: Triagent2026!")
+    if catalogo.creados:
+        print(f"Clave inicial de los usuarios creados: {catalogo.clave_inicial} "
+              "(defínela con TRIAGENT_CLAVE_TECNICOS en .env)")
     if sembrar:
         print("Procesando casos de demostración con el agente...")
         for r in glpi_sync.sembrar_demo(agente, cliente, catalogo,

@@ -142,14 +142,14 @@ def resumir_tickets(tickets):
 
 
 # Interfaz del dashboard (HTML, CSS y JS en un solo archivo, sin dependencias externas).
-RUTA_HTML = Path(__file__).resolve().parent / "static" / "index.html"
+HTML_INDEX = (Path(__file__).resolve().parent / "static" / "index.html").read_bytes()
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
     agente: AgenteTriaje = None
     cliente_glpi: ClienteGLPI = None
     catalogo: Optional[glpi_sync.CatalogoGLPI] = None
-    url_glpi_web: str = "http://localhost:8080"
+    url_glpi_web: str = ""
     candado = threading.Lock()
 
     def log_message(self, format, *args):
@@ -273,7 +273,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         url = urllib.parse.urlparse(self.path)
 
         if url.path in ("/", "/index.html"):
-            contenido = RUTA_HTML.read_text(encoding="utf-8").encode("utf-8")
+            contenido = HTML_INDEX
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(contenido)))

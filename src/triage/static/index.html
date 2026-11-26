@@ -542,7 +542,7 @@ table.sla { width: 100%; border-collapse: collapse; }
         </section>
         <section class="panel" aria-labelledby="t-tabla">
           <div class="panel-titulo"><h2 id="t-tabla">En todos los conjuntos</h2></div>
-          <div class="tabla-envoltura" style="margin-top:8px"><table class="tabla-metricas" id="tabla-metricas"></table></div>
+          <div class="tabla-envoltura" style="margin-top:8px"><table class="tabla-metricas" id="tabla-metricas"><thead><tr><th>Conjunto</th><th>Acierto</th><th>Críticos subest.</th><th>Para revisar</th></tr></thead><tbody></tbody></table></div>
           <p class="nota" style="margin:10px 20px 16px">El conjunto sintético sale de plantillas y es optimista. Los de desarrollo se usaron para ajustar el agente.</p>
         </section>
       </div>
@@ -595,7 +595,7 @@ const COLORES_GRUPO = {
   mesa_ayuda_nivel_1: '#D9E6F5', sistemas_academicos: '#E6DDF5', infraestructura_redes: '#D6EEE6',
   soporte_salas_hardware: '#F3E6D2', tesoreria_pagos: '#F2DCE2',
 };
-const estado = { tickets: [], decisiones: {}, asignados: {}, especialistas: null, filtro: 'abiertos', glpiUrl: 'http://localhost:8080', correccion: null };
+const estado = { tickets: [], decisiones: {}, asignados: {}, especialistas: null, filtro: 'abiertos', glpiUrl: '', correccion: null };
 
 const $ = sel => document.querySelector(sel);
 function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
@@ -630,7 +630,7 @@ function irA() {
   });
   if (visible === 'especialistas') cargarEspecialistas();
   if (visible === 'rendimiento') cargarRendimiento();
-  if (nombre === 'ticket' && id) abrirDetalle(id); else cerrarDetalle(false);
+  if (nombre === 'ticket' && id) abrirDetalle(id); else cerrarDetalle();
 }
 window.addEventListener('hashchange', irA);
 

@@ -15,6 +15,8 @@ Uso: python main.py glpi-setup   (catálogo)
 """
 
 from dataclasses import dataclass, field
+import os
+import secrets
 from datetime import datetime, timedelta
 from html import escape
 from typing import Any, Dict, List, Optional
@@ -34,6 +36,7 @@ class CatalogoGLPI:
     categorias: Dict[str, int] = field(default_factory=dict)    # plataforma -> itilcategories_id
     solicitante: Optional[int] = None
     creados: List[str] = field(default_factory=list)
+    clave_inicial: str = ""
 
     @property
     def tecnico_por_usuario(self) -> Dict[int, str]:
@@ -46,7 +49,8 @@ def _separar_nombre(nombre_completo: str):
 
 
 def asegurar_catalogo(cliente: ClienteGLPI, ontologia: OntologiaTI) -> CatalogoGLPI:
-    cat = CatalogoGLPI()
+    # Clave inicial de los usuarios nuevos: TRIAGENT_CLAVE_TECNICOS o una aleatoria.
+    cat = CatalogoGLPI(clave_inicial=os.getenv("TRIAGENT_CLAVE_TECNICOS") or secrets.token_urlsafe(12))
     existentes = {tipo: {str(i.get("name")) for i in cliente.listar_items(tipo)}
                   for tipo in ("Group", "User", "ITILCategory")}
 
@@ -65,7 +69,7 @@ def asegurar_catalogo(cliente: ClienteGLPI, ontologia: OntologiaTI) -> CatalogoG
         login = tecnico.get("login") or tecnico["id"].lower()
         nombre, apellido = _separar_nombre(tecnico["nombre"])
         registrar("User", login)
-        usuario_id = cliente.asegurar_usuario(login, nombre, apellido, tecnico["correo"])
+        usuario_id = cliente.asegurar_usuario(login, nombre, apellido, tecnico["correo"], cat.clave_inicial)
         cat.tecnicos[tecnico["id"]] = usuario_id
         if tecnico["grupo"] in cat.grupos:
             cliente.asegurar_en_grupo(usuario_id, cat.grupos[tecnico["grupo"]])
@@ -85,7 +89,7 @@ def asegurar_catalogo(cliente: ClienteGLPI, ontologia: OntologiaTI) -> CatalogoG
     registrar("User", SOLICITANTE_LOGIN)
     cat.solicitante = cliente.asegurar_usuario(
         SOLICITANTE_LOGIN, "Estudiante", "Tooli", "estudiante.tooli@universidad.edu.co",
-        perfil=PERFIL_AUTOSERVICIO,
+        cat.clave_inicial, perfil=PERFIL_AUTOSERVICIO,
     )
     return cat
 

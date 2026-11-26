@@ -10,6 +10,9 @@ Comandos disponibles:
     python main.py evaluar      # Compara modelos, reglas y agente completo en todos los conjuntos
     python main.py generate     # Genera el dataset sintético con ruido
     python main.py train        # Entrena y evalúa el modelo base clásico (TF-IDF + Logística)
+    python main.py ajustar      # Ajusta los parámetros de la inferencia con los conjuntos de desarrollo
+    python main.py glpi-setup   # Crea en GLPI los grupos, técnicos y categorías de la ontología
+    python main.py glpi-demo    # glpi-setup + casos de demostración procesados por el agente
     python main.py all          # Ejecuta todo el ciclo en orden
 """
 
@@ -74,7 +77,8 @@ COMANDOS = {
     nombre: nombre
     for nombre in (
         "demo", "interactivo", "interactive", "web", "dashboard", "front",
-        "generate", "train", "deep", "factores", "sla", "all", "evaluar",
+        "generate", "train", "deep", "factores", "sla", "all", "evaluar", "ajustar",
+        "glpi-setup", "glpi-demo",
     )
 }
 
@@ -134,6 +138,30 @@ def iniciar_servicios_glpi():
     )
 
 
+def preparar_glpi(sembrar=False):
+    from triage import glpi_sync
+    from triage.agent import AgenteTriaje, MemoriaAgente
+    from triage.web_dashboard import RAIZ, conectar_glpi
+
+    agente = AgenteTriaje(usar_deep_learning=True)
+    agente.memoria = MemoriaAgente(ruta_decisiones=RAIZ / "data" / "decisiones.jsonl")
+    cliente = conectar_glpi()
+    catalogo = glpi_sync.asegurar_catalogo(cliente, agente.ontologia)
+    print(f"Catálogo en GLPI: {len(catalogo.grupos)} grupos, {len(catalogo.tecnicos)} técnicos, "
+          f"{len(catalogo.categorias)} categorías.")
+    for creado in catalogo.creados:
+        print(f"  + {creado}")
+    if not catalogo.creados:
+        print("  (ya existía todo; no se creó nada)")
+    print("Contraseña inicial de los técnicos: Triagent2026!")
+    if sembrar:
+        print("Procesando casos de demostración con el agente...")
+        for r in glpi_sync.sembrar_demo(agente, cliente, catalogo,
+                                        memoria_glpi=lambda tid, acc: agente.memoria.anotar(tid, "glpi", acc)):
+            print(f"  #{r['id']:<4} {r['urgencia']:8s} {r['tecnico']:16s} {r['asunto']}")
+    cliente.desconectar()
+
+
 def main():
     comando = sys.argv[1].lower() if len(sys.argv) > 1 else "demo"
 
@@ -153,6 +181,16 @@ def main():
         from triage import web_dashboard
         puerto = int(sys.argv[2]) if len(sys.argv) > 2 else 5000
         web_dashboard.iniciar_servidor(puerto)
+        return
+
+    if comando in ("glpi-setup", "glpi-demo"):
+        iniciar_servicios_glpi()
+        preparar_glpi(sembrar=comando == "glpi-demo")
+        return
+
+    if comando == "ajustar":
+        from triage import ajuste
+        ajuste.main()
         return
 
     if comando in ("generate", "all"):
